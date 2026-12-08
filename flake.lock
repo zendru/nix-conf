@@ -1,0 +1,48 @@
+{
+  "nodes": {
+    "nix-cachyos-eac": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796534238,
+        "narHash": "sha256-Rszr4nVcE6vVqXUYszzJPl2FfnESw/NKU11vcexlLaE=",
+        "owner": "TXG0Fk3",
+        "repo": "nix-cachyos-eac",
+        "rev": "c3b8eb658f9209d85aaa59b8b2a624e41b59bc15",
+        "type": "github"
+      },
+      "original": {
+        "owner": "TXG0Fk3",
+        "repo": "nix-cachyos-eac",
+        "type": "github"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1796087880,
+        "narHash": "sha256-P2MPChVGraSc3Lt8RCUpTwu07reSinLxqmVV/rzq2io=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "nix-cachyos-eac": "nix-cachyos-eac",
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
