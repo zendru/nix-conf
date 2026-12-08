@@ -39,7 +39,28 @@
     "root": {
       "inputs": {
         "nix-cachyos-eac": "nix-cachyos-eac",
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "twintail": "twintail"
+      }
+    },
+    "twintail": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796605007,
+        "narHash": "sha256-GQWb3lJ8521Bp6BgkQ3YJ+H/nlNd8F7wjyyXUd4kjbA=",
+        "owner": "Yuna404",
+        "repo": "TwintailFlake",
+        "rev": "6c999d1915c12c8eb8d5fb7366406d8b93e0e33d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Yuna404",
+        "repo": "TwintailFlake",
+        "type": "github"
       }
     }
   },

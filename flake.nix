@@ -7,6 +7,12 @@
       url = "github:TXG0Fk3/nix-cachyos-eac";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    
+    twintail = {
+  url = "github:Yuna404/TwintailFlake";
+  inputs.nixpkgs.follows = "nixpkgs";
+};
+
   };
 
   outputs =

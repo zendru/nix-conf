@@ -85,7 +85,7 @@
 
   zramSwap = {
     enable = true;
-    memoryPercent = 25;
+    memoryPercent = 100;
     algorithm = "zstd";
   };
 
@@ -118,10 +118,22 @@
     btop
     fastfetch
     firefox
+    vscode
+    equibop
     git
-    helix
+    opencode-desktop
     wget
+    fluxer-bin
+    geany
+    haruna
+    protonplus
+    protontricks
+    kitty
+    goverlay
+    google-chrome
+    gearlever
+    millennium
   ];
-
+  
   system.stateVersion = "26.11";
 }

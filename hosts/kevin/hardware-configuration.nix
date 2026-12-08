@@ -37,6 +37,26 @@
       "dmask=0077"
     ];
   };
+  
+    fileSystems."/mnt/Jogos" = {
+    device = "/dev/disk/by-uuid/091dc5d1-3098-4816-90be-969fc6f33350";
+    fsType = "ext4";
+    options = [
+      "defaults"
+      "noatime"
+      "nofail"
+    ];
+  };
+
+  fileSystems."/mnt/Arquivos" = {
+    device = "/dev/disk/by-uuid/95037641-de4f-4e62-94f9-5c2ae631e73e";
+    fsType = "btrfs";
+    options = [
+      "compress=zstd"
+      "noatime"
+      "nofail"
+    ];
+  };
 
   swapDevices = [ ];
 
