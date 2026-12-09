@@ -1,5 +1,34 @@
 { pkgs, inputs, ... }:
+let
+  # Port fiel do /usr/bin/game-performance do cachyos-settings
+  gamePerformance = pkgs.writeShellApplication {
+    name = "game-performance";
+    text = ''
+      if command -v powerprofilesctl &>/dev/null; then
+        PROFILE_CMD="powerprofilesctl"
+      elif command -v tlpctl &>/dev/null; then
+        PROFILE_CMD="tlpctl"
+      else
+        echo "Error: neither powerprofilesctl nor tlpctl found" >&2
+        exit 1
+      fi
 
+      # Sem perfil performance (acpi-cpufreq / sem CPPC) roda direto
+      if [[ "$("$PROFILE_CMD" list)" != *performance:* ]]; then
+        exec "$@"
+      fi
+
+      if [ -n "''${GAME_PERFORMANCE_SCREENSAVER_ON:-}" ]; then
+        exec "$PROFILE_CMD" launch -p performance \
+          -r "Launched with CachyOS game-performance utility" -- "$@"
+      else
+        exec systemd-inhibit --why "CachyOS game-performance is running" \
+          "$PROFILE_CMD" launch -p performance \
+          -r "Launched with CachyOS game-performance utility" -- "$@"
+      fi
+    '';
+  };
+in
 {
   # Steam
   programs.steam = {
@@ -18,7 +47,15 @@
     mangohud
     vkbasalt
     epic-games-launcher
+    gamePerformance
   ];
+
+  services.ananicy = {
+    enable = true;
+    package = pkgs.ananicy-cpp;
+    rulesProvider = pkgs.ananicy-rules-cachyos;
+    settings.cgroup_realtime_workaround = false;
+  };
 
   hardware.amdgpu.overdrive.enable = true;
   services.lact.enable = true;
@@ -43,5 +80,4 @@
       default_mode = "Gaming";
     };
   };
-
 }
