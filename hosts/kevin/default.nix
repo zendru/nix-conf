@@ -65,7 +65,7 @@
   };
 
   # Locale & TimeZone (adjust if needed)
-  time.timeZone = "America/Sao_Paulo";
+  time.timeZone = "America/Belem";
   i18n.defaultLocale = "pt_BR.UTF-8";
   console.keyMap = "br-abnt2";
 
@@ -102,6 +102,47 @@
     };
   };
 
+  services.samba = {
+    enable = true;
+    openFirewall = true;
+    settings = {
+      global = {
+        "server string" = "kevin";
+        "netbios name" = "kevin";
+        "security" = "user";
+        "map to guest" = "never";
+      };
+      Dados = {
+        path = "/mnt/Arquivos/Dados";
+        browseable = "yes";
+        "read only" = "no";
+        "guest ok" = "no";
+        "valid users" = "Yuhw";
+        "create mask" = "0664";
+        "directory mask" = "0775";
+      };
+    };
+  };
+
+  # Aparece no Windows (Rede)
+  services.samba-wsdd = {
+    enable = true;
+    openFirewall = true;
+  };
+
+  # Descoberta na rede local (Linux/Mac/Android)
+  services.avahi = {
+    enable = true;
+    nssmdns4 = true;
+    openFirewall = true;
+    settings.publish = {
+      "disable-publishing" = false;
+      "disable-user-service-publishing" = false;
+      "publish-addresses" = true;
+      "publish-domain" = true;
+    };
+  };
+
   # User
   users.users.Yuhw = {
     isNormalUser = true;
@@ -132,8 +173,38 @@
     goverlay
     google-chrome
     gearlever
-    millennium
+    nixfmt
+    remmina
+    qt6Packages.qtstyleplugin-kvantum
+    jamesdsp
+    obs-studio
+    bash-completion
   ];
-  
+
+  programs.appimage = {
+    enable = true;
+    binfmt = true;
+    package = pkgs.appimage-run.override {
+      extraPkgs =
+        pkgs: with pkgs; [
+          lz4
+          freetype
+          fontconfig
+          harfbuzz
+          expat
+          dav1d
+          libva
+          libgbm
+          libpulseaudio
+          libxkbcommon
+          wayland
+          libGL
+          vulkan-loader
+          ffmpeg
+          gcc-unwrapped.lib
+        ];
+    };
+  };
+
   system.stateVersion = "26.11";
 }
