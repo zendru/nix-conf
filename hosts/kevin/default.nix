@@ -150,6 +150,8 @@
       "wheel"
       "networkmanager"
       "gamemode"
+      "libvirtd"
+      "docker"
     ];
   };
 
@@ -178,7 +180,19 @@
     jamesdsp
     obs-studio
     bash-completion
+    distrobox
+    distroshelf
   ];
+
+  virtualisation.waydroid.enable = true;
+
+  # virt-manager + QEMU/KVM
+  programs.virt-manager.enable = true;
+  virtualisation.libvirtd.enable = true;
+  virtualisation.spiceUSBRedirection.enable = true;
+
+  # Docker
+  virtualisation.docker.enable = true;
 
   programs.appimage = {
     enable = true;
