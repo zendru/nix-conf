@@ -72,7 +72,6 @@
   # Hardware: Ryzen 5 2600 + 16GB RAM + RX 7600
   hardware = {
     enableRedistributableFirmware = true;
-    cpu.amd.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;
     graphics = {
       enable = true;
       enable32Bit = true;

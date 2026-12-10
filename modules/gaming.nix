@@ -44,7 +44,6 @@ in
 
   # Epic Games Launcher & MangoHud
   environment.systemPackages = with pkgs; [
-    mangohud
     vkbasalt
     epic-games-launcher
     gamePerformance

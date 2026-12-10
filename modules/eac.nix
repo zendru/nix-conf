@@ -205,8 +205,7 @@ in
       "iommu.passthrough=0"
       "module.sig_enforce=1"
       "sysctl.kernel.kexec_load_disabled=1"
-      "iommu.passthrough=0"
-      "intel_iommu=on"
+
     ];
     loader.systemd-boot.extraInstallCommands = ''
       ${pkgs.coreutils}/bin/install -Dm644 "${cachyos.systemd-boot-cachyos-signed}/systemd-bootx64.efi" \
