@@ -213,6 +213,8 @@
     ventoy
     kdePackages.filelight
     gnome-disk-utility
+    plasma-panel-colorizer
+    kde-material-you-colors
   ];
 
   virtualisation.waydroid.enable = true;
