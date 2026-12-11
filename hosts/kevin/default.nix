@@ -17,7 +17,10 @@
 
   nixpkgs = {
     overlays = [ inputs.nix-cachyos-eac.overlays.default ];
-    config.allowUnfree = true;
+    config = {
+      allowUnfree = true;
+      permittedInsecurePackages = [ "ventoy-1.1.18" ];
+    };
   };
 
   # Nix
@@ -206,6 +209,10 @@
     bash-completion
     distrobox
     distroshelf
+    woeusb-ng
+    ventoy
+    kdePackages.filelight
+
   ];
 
   virtualisation.waydroid.enable = true;
