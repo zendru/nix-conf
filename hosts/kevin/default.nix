@@ -215,6 +215,7 @@
     gnome-disk-utility
     plasma-panel-colorizer
     kde-material-you-colors
+    tokyonight-gtk-theme
   ];
 
   virtualisation.waydroid.enable = true;
