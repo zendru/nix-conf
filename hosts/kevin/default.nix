@@ -212,7 +212,7 @@
     woeusb-ng
     ventoy
     kdePackages.filelight
-
+    gnome-disk-utility
   ];
 
   virtualisation.waydroid.enable = true;
