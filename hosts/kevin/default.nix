@@ -254,6 +254,10 @@
           vulkan-loader
           ffmpeg
           gcc-unwrapped.lib
+          webkitgtk_4_1
+          libsoup_3
+          gtk3
+          glib-networking
         ];
     };
   };
