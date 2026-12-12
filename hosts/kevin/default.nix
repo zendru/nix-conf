@@ -258,6 +258,9 @@
           libsoup_3
           gtk3
           glib-networking
+          python3
+          gnutls
+
         ];
     };
   };
