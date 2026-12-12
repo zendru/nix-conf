@@ -179,6 +179,8 @@
       "gamemode"
       "libvirtd"
       "docker"
+      "uinput"
+      "input"
     ];
   };
 
