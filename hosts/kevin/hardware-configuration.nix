@@ -39,12 +39,12 @@
   };
 
   fileSystems."/mnt/Jogos" = {
-    device = "/dev/disk/by-uuid/091dc5d1-3098-4816-90be-969fc6f33350";
-    fsType = "ext4";
+    device = "/dev/disk/by-uuid/0d9f6fad-7a75-4198-a8ae-a0541ca04dd8";
+    fsType = "btrfs";
     options = [
-      "defaults"
       "noatime"
       "nofail"
+      "compress=zstd"
     ];
   };
 
