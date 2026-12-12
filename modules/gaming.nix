@@ -46,7 +46,6 @@ in
   # Epic Games Launcher & MangoHud
   environment.systemPackages = with pkgs; [
     vkbasalt
-    heroic
     gamePerformance
   ];
 
