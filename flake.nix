@@ -3,6 +3,7 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    chaotic.url = "github:chaotic-cx/nyx/nyxpkgs-unstable";
     nix-cachyos-eac = {
       url = "github:TXG0Fk3/nix-cachyos-eac";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -10,7 +11,7 @@
   };
 
   outputs =
-    { nixpkgs, ... }@inputs:
+    { nixpkgs, chaotic, ... }@inputs:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
@@ -21,7 +22,10 @@
       nixosConfigurations.kevin = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs = { inherit inputs; };
-        modules = [ ./hosts/kevin ];
+        modules = [
+          ./hosts/kevin
+          chaotic.nixosModules.default
+        ];
       };
     };
 }

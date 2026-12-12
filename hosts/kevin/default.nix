@@ -139,7 +139,7 @@
         "map to guest" = "never";
       };
       Dados = {
-        path = "/mnt/Arquivos/Dados";
+        path = "/home/Yuhw/Downloads/";
         browseable = "yes";
         "read only" = "no";
         "guest ok" = "no";
@@ -218,6 +218,8 @@
     plasma-panel-colorizer
     kde-material-you-colors
     tokyonight-gtk-theme
+    lan-mouse_git
+    cpu-x
   ];
 
   virtualisation.waydroid.enable = true;
@@ -229,6 +231,7 @@
 
   # Docker
   virtualisation.docker.enable = true;
+  chaotic.mesa-git.enable = true;
 
   programs.appimage = {
     enable = true;
