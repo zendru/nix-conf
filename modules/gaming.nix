@@ -37,6 +37,7 @@ in
     package = pkgs.steamWithMillennium;
   };
   hardware.steam-hardware.enable = true;
+  hardware.uinput.enable = true;
 
   # GameMode & Gamescope
   programs.gamemode.enable = true;
