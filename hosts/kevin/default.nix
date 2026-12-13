@@ -211,6 +211,7 @@
     obs-studio
     jamesdsp
     zapzap
+    megasync
     plasma-panel-colorizer
     kde-material-you-colors
     tokyonight-gtk-theme
@@ -221,6 +222,19 @@
     ventoy
     woeusb-ng
   ];
+
+  # MEGA (sincronização) — sobe junto com a sessão gráfica do KDE
+  systemd.user.services.megasync = {
+    description = "MEGAsync";
+    wantedBy = [ "graphical-session.target" ];
+    partOf = [ "graphical-session.target" ];
+    after = [ "graphical-session.target" ];
+    serviceConfig = {
+      ExecStart = "${pkgs.megasync}/bin/megasync";
+      Restart = "on-failure";
+      RestartSec = 5;
+    };
+  };
 
   virtualisation.waydroid.enable = true;
 

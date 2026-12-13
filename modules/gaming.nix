@@ -1,6 +1,13 @@
 { inputs, pkgs, ... }:
 
 let
+  # dmem cgroup (Valve VRAM priority patch) — o kernel CachyOS já traz a parte do kernel
+  dmemcgBooster = pkgs.callPackage ../pkgs/dmemcg-booster.nix { };
+  kcgroupsDmemcg = pkgs.callPackage ../pkgs/kcgroups-dmemcg.nix { };
+  plasmaForegroundBooster = pkgs.callPackage ../pkgs/plasma-foreground-booster.nix {
+    kcgroups-dmemcg = kcgroupsDmemcg;
+  };
+
   # Port fiel do /usr/bin/game-performance do cachyos-settings
   gamePerformance = pkgs.writeShellApplication {
     name = "game-performance";
@@ -88,6 +95,44 @@ in
     config = {
       default_sched = "scx_lavd";
       default_mode = "Gaming";
+    };
+  };
+
+  # VRAM prioritária para o jogo em foco (Valve dmem cgroup).
+  # Requer kernel com CONFIG_CGROUP_DMEM (CachyOS >= 7.0rc7).
+  systemd.services.dmemcg-booster-system = {
+    description = "Enable dmem cgroup VRAM limits (system level)";
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig = {
+      ExecStart = "${dmemcgBooster}/bin/dmemcg-booster --use-system-bus";
+      Restart = "on-failure";
+      RestartSec = 5;
+    };
+  };
+
+  systemd.user.services.dmemcg-booster = {
+    description = "Enable dmem cgroup VRAM limits (user level)";
+    wantedBy = [ "graphical-session-pre.target" ];
+    serviceConfig = {
+      ExecStart = "${dmemcgBooster}/bin/dmemcg-booster";
+      Restart = "on-failure";
+      RestartSec = 5;
+    };
+  };
+
+  # Move a janela em foco para o cgroup com VRAM prioritária.
+  systemd.user.services.plasma-foreground-booster = {
+    description = "Prioritize VRAM for the foreground app in Plasma";
+    partOf = [ "graphical-session.target" ];
+    after = [ "plasma-plasmashell.service" ];
+    wantedBy = [ "plasma-core.target" ];
+    serviceConfig = {
+      Type = "dbus";
+      BusName = "org.kde.foreground-booster";
+      ExecStart = "${plasmaForegroundBooster}/bin/foreground_booster";
+      Restart = "on-failure";
+      RestartSec = 5;
+      Slice = "background.slice";
     };
   };
 }
