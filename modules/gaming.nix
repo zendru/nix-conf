@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ inputs, pkgs, ... }:
 
 let
   # Port fiel do /usr/bin/game-performance do cachyos-settings
@@ -52,6 +52,8 @@ in
   # Ferramentas de jogo
   environment.systemPackages = with pkgs; [
     goverlay
+    heroic
+    inputs.twintaillauncher.packages.${pkgs.stdenv.hostPlatform.system}.default
     protonplus
     protontricks
     vkbasalt

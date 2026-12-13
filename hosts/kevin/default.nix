@@ -210,6 +210,7 @@
     remmina
     obs-studio
     jamesdsp
+    zapzap
     plasma-panel-colorizer
     kde-material-you-colors
     tokyonight-gtk-theme

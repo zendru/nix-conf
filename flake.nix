@@ -20,6 +20,10 @@
       url = "github:TXG0Fk3/nix-cachyos-eac";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    twintaillauncher = {
+      url = "github:axioncs/twintaillauncher-flake";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =

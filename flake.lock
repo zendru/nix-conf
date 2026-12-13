@@ -39,6 +39,24 @@
         "url": "https://flakehub.com/f/DeterminateSystems/flake-schemas/%3D0.5.0.tar.gz"
       }
     },
+    "flake-utils": {
+      "inputs": {
+        "systems": "systems"
+      },
+      "locked": {
+        "lastModified": 1731533236,
+        "narHash": "sha256-l0KFg5HjrsfsO/JpG+r7fRrqm12kzFHyUHqHCVpMMbI=",
+        "owner": "numtide",
+        "repo": "flake-utils",
+        "rev": "11707dc2f618dd54ca8739b309ec4fc024de578b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "numtide",
+        "repo": "flake-utils",
+        "type": "github"
+      }
+    },
     "nix-cachyos-eac": {
       "inputs": {
         "nixpkgs": [
@@ -79,7 +97,44 @@
       "inputs": {
         "chaotic": "chaotic",
         "nix-cachyos-eac": "nix-cachyos-eac",
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "twintaillauncher": "twintaillauncher"
+      }
+    },
+    "systems": {
+      "locked": {
+        "lastModified": 1681028828,
+        "narHash": "sha256-Vy1rq5AaRuLzOxct8nz4T6wlgyUR7zLU309k9mBC768=",
+        "owner": "nix-systems",
+        "repo": "default",
+        "rev": "da67096a3b9bf56a91d16901293e51ba5b49a27e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-systems",
+        "repo": "default",
+        "type": "github"
+      }
+    },
+    "twintaillauncher": {
+      "inputs": {
+        "flake-utils": "flake-utils",
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796694207,
+        "narHash": "sha256-4uCxivwaLsvtGm88xMPf8g66bn0f6qobjRJYP624xCk=",
+        "owner": "axioncs",
+        "repo": "twintaillauncher-flake",
+        "rev": "21786baa6a0f52713b86726bd4292329545d7307",
+        "type": "github"
+      },
+      "original": {
+        "owner": "axioncs",
+        "repo": "twintaillauncher-flake",
+        "type": "github"
       }
     }
   },
