@@ -1,4 +1,5 @@
-{ pkgs, inputs, ... }:
+{ pkgs, ... }:
+
 let
   # Port fiel do /usr/bin/game-performance do cachyos-settings
   gamePerformance = pkgs.writeShellApplication {
@@ -30,6 +31,11 @@ let
   };
 in
 {
+  # Drivers / GPU
+  chaotic.mesa-git.enable = true;
+  hardware.amdgpu.overdrive.enable = true;
+  environment.sessionVariables.AMD_VULKAN_ICD = "RADV";
+
   # Steam
   programs.steam = {
     enable = true;
@@ -43,12 +49,16 @@ in
   programs.gamemode.enable = true;
   programs.gamescope.enable = true;
 
-  # Epic Games Launcher & MangoHud
+  # Ferramentas de jogo
   environment.systemPackages = with pkgs; [
+    goverlay
+    protonplus
+    protontricks
     vkbasalt
     gamePerformance
   ];
 
+  # Serviços
   services.ananicy = {
     enable = true;
     package = pkgs.ananicy-cpp;
@@ -56,7 +66,6 @@ in
     settings.cgroup_realtime_workaround = false;
   };
 
-  hardware.amdgpu.overdrive.enable = true;
   services.lact.enable = true;
   services.zerotierone.enable = true;
   services.tailscale.enable = true;

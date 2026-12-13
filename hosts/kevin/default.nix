@@ -115,8 +115,6 @@
     algorithm = "zstd";
   };
 
-  environment.sessionVariables.AMD_VULKAN_ICD = "RADV";
-
   # Audio
   security.rtkit.enable = true;
   services.pipewire = {
@@ -186,40 +184,41 @@
 
   # Basic system packages
   environment.systemPackages = with pkgs; [
+    # Sistema e diagnóstico
     btop
     fastfetch
-    firefox
-    vscode
-    equibop
-    git
-    opencode-desktop
-    wget
-    fluxer-bin
-    geany
-    haruna
-    protonplus
-    protontricks
-    kitty
-    goverlay
-    google-chrome
-    gearlever
-    nixfmt
-    remmina
-    qt6Packages.qtstyleplugin-kvantum
-    jamesdsp
-    obs-studio
-    bash-completion
-    distrobox
-    distroshelf
-    woeusb-ng
-    ventoy
+    cpu-x
     kdePackages.filelight
     gnome-disk-utility
+    bash-completion
+    wget
+    git
+    nixfmt
+    distrobox
+    distroshelf
+
+    # Desktop / apps
+    firefox
+    google-chrome
+    vscode
+    opencode-desktop
+    kitty
+    geany
+    haruna
+    equibop
+    fluxer-bin
+    remmina
+    obs-studio
+    jamesdsp
     plasma-panel-colorizer
     kde-material-you-colors
     tokyonight-gtk-theme
-    lan-mouse_git
-    cpu-x
+    qt6Packages.qtstyleplugin-kvantum
+    gearlever
+
+    # Ferramentas USB
+    ventoy
+    woeusb-ng
   ];
 
   virtualisation.waydroid.enable = true;
@@ -231,7 +230,6 @@
 
   # Docker
   virtualisation.docker.enable = true;
-  chaotic.mesa-git.enable = true;
 
   programs.appimage = {
     enable = true;
