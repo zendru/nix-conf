@@ -8,6 +8,16 @@ let
     kcgroups-dmemcg = kcgroupsDmemcg;
   };
 
+  # Heroic roda dentro de um FHS (bwrap); sem isso ele não enxerga o
+  # mangohud/gamemode instalados no sistema.
+  heroicWithExtras = pkgs.heroic.override {
+    extraPkgs = p: [
+      p.gamescope
+      p.mangohud
+      p.gamemode
+    ];
+  };
+
   # Port fiel do /usr/bin/game-performance do cachyos-settings
   gamePerformance = pkgs.writeShellApplication {
     name = "game-performance";
@@ -59,7 +69,7 @@ in
   # Ferramentas de jogo
   environment.systemPackages = with pkgs; [
     goverlay
-    heroic
+    heroicWithExtras
     inputs.twintaillauncher.packages.${pkgs.stdenv.hostPlatform.system}.default
     protonplus
     protontricks
