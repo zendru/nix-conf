@@ -1,4 +1,4 @@
-{ inputs, pkgs, ... }:
+{ inputs, lib, pkgs, ... }:
 
 let
   # dmem cgroup (Valve VRAM priority patch) — o kernel CachyOS já traz a parte do kernel
@@ -17,6 +17,36 @@ let
       p.gamemode
     ];
   };
+
+  # TwintailLauncher também roda em FHS (bwrap). O override mantém as
+  # dependências originais do flake e adiciona os extras no /usr/bin e
+  # /usr/lib do rootfs, para as opções de MangoHud/GameMode/Gamescope
+  # funcionarem nos jogos.
+  twintaillauncherWithExtras =
+    inputs.twintaillauncher.packages.${pkgs.stdenv.hostPlatform.system}.default.override {
+      targetPkgs = p: [
+        p.gtk3
+        p.glib
+        p.cairo
+        p.pango
+        p.gdk-pixbuf
+        p.harfbuzz
+        p.webkitgtk_4_1
+        p.libsoup_3
+        p.openssl
+        p.vulkan-loader
+        p.glib-networking
+        p.libayatana-appindicator
+        p.coreutils
+        p.bash
+        p.mangohud
+        p.gamemode
+        p.gamescope
+      ] ++ lib.optionals (p.stdenv.hostPlatform.isx86_64) [
+        p.pkgsi686Linux.glibc
+        p.pkgsi686Linux.gcc-unwrapped.lib
+      ];
+    };
 
   # Port fiel do /usr/bin/game-performance do cachyos-settings
   gamePerformance = pkgs.writeShellApplication {
@@ -70,7 +100,7 @@ in
   environment.systemPackages = with pkgs; [
     goverlay
     heroicWithExtras
-    inputs.twintaillauncher.packages.${pkgs.stdenv.hostPlatform.system}.default
+    twintaillauncherWithExtras
     protonplus
     protontricks
     vkbasalt
