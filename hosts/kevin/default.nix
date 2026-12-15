@@ -222,6 +222,9 @@
     qt6Packages.qtstyleplugin-kvantum
     gearlever
 
+    # Virtualização e containers
+    winboat
+
     # Ferramentas USB
     ventoy
     woeusb-ng
@@ -272,15 +275,17 @@
     };
   };
 
-  virtualisation.waydroid.enable = true;
+  # Virtualização e containers
+  virtualisation = {
+    waydroid.enable = true;
+    libvirtd.enable = true;
+    spiceUSBRedirection.enable = true;
+    # Docker também é usado pelo WinBoat (pacote em systemPackages).
+    docker.enable = true;
+  };
 
-  # virt-manager + QEMU/KVM
+  # Interface gráfica para o libvirt/QEMU
   programs.virt-manager.enable = true;
-  virtualisation.libvirtd.enable = true;
-  virtualisation.spiceUSBRedirection.enable = true;
-
-  # Docker
-  virtualisation.docker.enable = true;
 
   programs.appimage = {
     enable = true;
