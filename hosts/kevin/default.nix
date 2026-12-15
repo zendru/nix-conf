@@ -66,6 +66,8 @@
         scanRandMacAddress = true;
       };
     };
+    # OpenCode web/API acessível pelo celular e outros dispositivos
+    firewall.allowedTCPPorts = [ 4096 ];
   };
 
   services.resolved = {
@@ -171,6 +173,7 @@
   users.users.Yuhw = {
     isNormalUser = true;
     description = "Yuhw";
+    linger = true;
     extraGroups = [
       "wheel"
       "networkmanager"
@@ -201,6 +204,7 @@
     firefox
     google-chrome
     vscode
+    opencode
     opencode-desktop
     kitty
     geany
@@ -222,6 +226,38 @@
     ventoy
     woeusb-ng
   ];
+
+  # OpenCode web/API sempre ativo, inclusive sem sessão gráfica aberta.
+  # O Caddy expõe a porta 4096 e remove o desafio Basic Auth que fazia o
+  # navegador do celular abrir o popup nativo em vez da tela de conexão.
+  systemd.user.services.opencode-web = {
+    description = "OpenCode web server";
+    wantedBy = [ "default.target" ];
+    serviceConfig = {
+      ExecStartPre = [
+        "${pkgs.opencode}/bin/opencode service stop"
+        "${pkgs.opencode}/bin/opencode service set hostname 127.0.0.1"
+        "${pkgs.opencode}/bin/opencode service set port 49374"
+      ];
+      ExecStart = "${pkgs.opencode}/bin/opencode serve --service";
+      Restart = "always";
+      RestartSec = 3;
+    };
+  };
+
+  services.caddy = {
+    enable = true;
+    virtualHosts.opencode = {
+      hostName = "http://:4096";
+      logFormat = "output discard";
+      extraConfig = ''
+        reverse_proxy 127.0.0.1:49374 {
+          header_down -WWW-Authenticate
+          flush_interval -1
+        }
+      '';
+    };
+  };
 
   # MEGA (sincronização) — sobe junto com a sessão gráfica do KDE
   systemd.user.services.megasync = {
