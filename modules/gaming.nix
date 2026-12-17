@@ -76,6 +76,72 @@ let
       fi
     '';
   };
+
+  # Gravação de tela por atalho (gpu-screen-recorder).
+  # O módulo do NixOS instala o wrapper gsr-kms-server com cap_sys_admin,
+  # então -w screen grava o monitor sem pedir senha.
+  gsrNotify = pkgs.writeShellScriptBin "gsr-notify" ''
+    notify-send --app-name="Gravação" --icon=media-record \
+      "Vídeo salvo" "''${1##*/}"
+  '';
+
+  gravarIniciar = pkgs.writeShellApplication {
+    name = "gravar-iniciar";
+    text = ''
+      dir="$HOME/Vídeos/Gravações"
+      mkdir -p "$dir"
+      pidfile="''${XDG_RUNTIME_DIR:-/tmp}/gsr-recording.pid"
+      log="''${XDG_RUNTIME_DIR:-/tmp}/gsr-recording.log"
+
+      if [[ -f "$pidfile" ]] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
+        notify-send --app-name="Gravação" "Já está gravando" "Use o atalho de parar."
+        exit 0
+      fi
+
+      file="$dir/$(date +%Y-%m-%d_%H-%M-%S).mp4"
+      nohup gpu-screen-recorder \
+        -w screen \
+        -f 75 \
+        -a default_output \
+        -k h264 \
+        -bm cbr -q 20000 \
+        -sc ${gsrNotify}/bin/gsr-notify \
+        -o "$file" >"$log" 2>&1 &
+      pid=$!
+      echo "$pid" >"$pidfile"
+
+      # Confere se o processo realmente subiu (permissão/VAAPI etc.)
+      sleep 1
+      if ! kill -0 "$pid" 2>/dev/null; then
+        notify-send --app-name="Gravação" "Falha ao gravar" "Veja o log: $log"
+        rm -f "$pidfile"
+        exit 1
+      fi
+
+      notify-send --app-name="Gravação" "Gravando" "$(basename "$file")"
+    '';
+  };
+
+  gravarParar = pkgs.writeShellApplication {
+    name = "gravar-parar";
+    text = ''
+      pidfile="''${XDG_RUNTIME_DIR:-/tmp}/gsr-recording.pid"
+
+      if [[ ! -f "$pidfile" ]]; then
+        notify-send --app-name="Gravação" "Nada para parar" "Nenhuma gravação em andamento."
+        exit 0
+      fi
+
+      pid="$(cat "$pidfile")"
+      if kill -0 "$pid" 2>/dev/null; then
+        kill -INT "$pid"
+        notify-send --app-name="Gravação" "Salvando vídeo" "Aguarde alguns segundos."
+      else
+        notify-send --app-name="Gravação" "Nada para parar" "A gravação já terminou."
+        rm -f "$pidfile"
+      fi
+    '';
+  };
 in
 {
   # Drivers / GPU
@@ -96,6 +162,9 @@ in
   programs.gamemode.enable = true;
   programs.gamescope.enable = true;
 
+  # Gravação de tela com aceleração de GPU (atalhos: ver instruções)
+  programs.gpu-screen-recorder.enable = true;
+
   # Ferramentas de jogo
   environment.systemPackages = with pkgs; [
     goverlay
@@ -105,6 +174,9 @@ in
     protontricks
     vkbasalt
     gamePerformance
+    libnotify
+    gravarIniciar
+    gravarParar
   ];
 
   # Serviços
