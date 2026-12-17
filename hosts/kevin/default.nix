@@ -219,6 +219,7 @@
     plasma-panel-colorizer
     kde-material-you-colors
     tokyonight-gtk-theme
+    adw-gtk3
     qt6Packages.qtstyleplugin-kvantum
     gearlever
 

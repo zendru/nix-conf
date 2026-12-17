@@ -39,7 +39,7 @@
   };
 
   fileSystems."/mnt/Jogos" = {
-    device = "/dev/disk/by-uuid/0d9f6fad-7a75-4198-a8ae-a0541ca04dd8";
+    device = "/dev/disk/by-uuid/a26bc13c-c5a6-4b90-a8b3-dfef3f16a2c9";
     fsType = "btrfs";
     options = [
       "noatime"
