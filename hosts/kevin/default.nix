@@ -213,6 +213,7 @@
     kdePackages.filelight
     gnome-disk-utility
     bash-completion
+    starship
     wget
     git
     nixfmt
