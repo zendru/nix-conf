@@ -16,7 +16,26 @@
   ];
 
   nixpkgs = {
-    overlays = [ inputs.nix-cachyos-eac.overlays.default ];
+    overlays = [
+      inputs.nix-cachyos-eac.overlays.default
+      # desktop-entry-lib 3.1 grava "TryExec=<StartupWMClass>" ao salvar um
+      # .desktop, sobrescrevendo o TryExec do AppImage. Com isso o Gear Lever
+      # some com o app da lista a cada atualização do AppImage.
+      (final: prev: {
+        python314 = prev.python314.override {
+          packageOverrides = pyself: pysuper: {
+            desktop-entry-lib = pysuper.desktop-entry-lib.overridePythonAttrs (old: {
+              postPatch = (old.postPatch or "") + ''
+                f=$(find . -path '*desktop_entry_lib/__init__.py' | head -n1)
+                substituteInPlace "$f" \
+                  --replace-fail 'text += f"TryExec={self.StartupWMClass}\n"' \
+                                 'text += f"StartupWMClass={self.StartupWMClass}\n"'
+              '';
+            });
+          };
+        };
+      })
+    ];
     config = {
       allowUnfree = true;
       permittedInsecurePackages = [ "ventoy-1.1.18" ];
