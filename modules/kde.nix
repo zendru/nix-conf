@@ -17,12 +17,19 @@
     flatpak.enable = true;
   };
 
+  # Integração com celular (firewall e uinput configurados pela opção).
+  programs.kdeconnect.enable = true;
+
   # Tema GTK3/4 no visual do libadwaita (dark). O kde-material-you-colors
   # recolore o Plasma conforme o papel de parede; o hook abaixo sincroniza
   # o accent do adw-gtk3-dark com a paleta Material You gerada por ele.
   environment.sessionVariables.GTK_THEME = "adw-gtk3-dark";
 
   environment.systemPackages = [
+    # Menus de contexto do Dolphin para manipular imagens (redimensionar,
+    # converter, metadados, wallpaper...).
+    (pkgs.callPackage ../pkgs/kde-service-menu-reimage.nix { })
+
     (pkgs.writeShellApplication {
       name = "kde-material-you-gtk";
       runtimeInputs = with pkgs; [
@@ -214,6 +221,19 @@
         apply_colors_css "$gtk4/colors.css" "$block4"
       '';
     })
+
+    # Extras do KDE
+    pkgs.kdePackages.kio-admin # "abrir como administrador" no Dolphin
+    pkgs.kdePackages.dolphin-plugins # git, ISO, etc. no menu do Dolphin
+    pkgs.kdePackages.ffmpegthumbs # miniaturas de vídeo
+    pkgs.kdePackages.kdegraphics-thumbnailers # miniaturas de PDF/PS/etc.
+    pkgs.kdePackages.kcalc
+    pkgs.kdePackages.kfind
+    pkgs.kdePackages.partitionmanager
+    pkgs.kdePackages.kolourpaint
+
+    # Extração de RAR no Ark (o RAR é proprietário, o Ark usa esse binário)
+    pkgs.unrar
   ];
 
   # Ensure Flathub is configured on first boot

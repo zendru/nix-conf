@@ -147,12 +147,41 @@ in
   # Drivers / GPU
   chaotic.mesa-git.enable = true;
   hardware.amdgpu.overdrive.enable = true;
-  environment.sessionVariables.AMD_VULKAN_ICD = "RADV";
+  environment.sessionVariables = {
+    AMD_VULKAN_ICD = "RADV";
+    # Cache de shaders maior = menos engasgo ao revisitar mapas/áreas
+    MESA_SHADER_CACHE_MAX_SIZE = "12G";
+    # OpenGL em thread separada (alguns jogos e emuladores)
+    mesa_glthread = "true";
+    # Decodificação de vídeo por hardware na AMD (Sunshine, gravação, vídeo)
+    LIBVA_DRIVER_NAME = "radeonsi";
+  };
+
+  boot.kernel.sysctl = {
+    # Vários jogos via Proton estouram o limite padrão (65530) de mapas de memória
+    "vm.max_map_count" = 16777216;
+    # Combina com o zram: evita swap desnecessário
+    "vm.swappiness" = 10;
+    "vm.vfs_cache_pressure" = 50;
+  };
+
+  # Páginas grandes em madvise: menos stutter de alocação
+  # gpu_recovery: recupera a GPU de um hang em vez de travar o sistema
+  # mitigations=off: mais desempenho de CPU, mas desliga as proteções contra
+  # Spectre/Meltdown etc. Remova esta linha se quiser voltar ao padrão seguro.
+  boot.kernelParams = [
+    "transparent_hugepage=madvise"
+    "amdgpu.gpu_recovery=1"
+    "mitigations=off"
+  ];
 
   # Steam
   programs.steam = {
     enable = true;
-    extraPackages = with pkgs; [ mangohud ];
+    extraPackages = with pkgs; [
+      mangohud
+      gamemode
+    ];
     package = pkgs.steamWithMillennium;
   };
   hardware.steam-hardware.enable = true;
@@ -160,7 +189,11 @@ in
 
   # GameMode & Gamescope
   programs.gamemode.enable = true;
-  programs.gamescope.enable = true;
+  programs.gamescope = {
+    enable = true;
+    # Permite o gamescope dar prioridade (nice) a si mesmo
+    capSysNice = true;
+  };
 
   # Gravação de tela com aceleração de GPU (atalhos: ver instruções)
   programs.gpu-screen-recorder.enable = true;
@@ -177,9 +210,38 @@ in
     libnotify
     gravarIniciar
     gravarParar
+
+    # Launchers de loja
+    # O overlay do chaotic sobrescreve o epic-games-launcher com uma versão
+    # antiga (0.130). Aqui chamamos a definição direto do nixpkgs fixado (0.136).
+    (pkgs.callPackage (pkgs.path + "/pkgs/by-name/ep/epic-games-launcher/package.nix") { })
+
+    # Emuladores
+    pcsx2 # PS2
+    rpcs3 # PS3
+    dolphin-emu # GameCube / Wii
+    cemu # Wii U (Breath of the Wild)
+    melonds # Nintendo DS
+    rmg # N64 (Rosalie's Mupen GUI)
+    # RetroArch só com os cores que interessam (o pacote padrão vem sem core)
+    (retroarch.withCores (
+      cores: with cores; [
+        snes9x # SNES
+        mgba # GBA
+        gambatte # GB / GBC
+        nestopia # NES
+        mupen64plus # N64
+        melonds # DS
+        swanstation # PS1 (fork do DuckStation)
+      ]
+    ))
+    steam-rom-manager # integra ROMs/jogos na Steam
   ];
 
   # Serviços
+  # Mata o processo mais guloso antes de o sistema congelar por falta de RAM
+  services.earlyoom.enable = true;
+
   services.ananicy = {
     enable = true;
     package = pkgs.ananicy-cpp;

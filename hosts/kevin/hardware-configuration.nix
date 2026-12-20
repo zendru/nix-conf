@@ -38,6 +38,9 @@
     ];
   };
 
+  # HDD mecânico de 1TB (/dev/sdb) só para jogos.
+  # autodefrag é recomendado em disco rotacional: desfragmenta aos poucos o que
+  # a Steam reescreve em updates, reduzindo seeks. Não usar em SSD.
   fileSystems."/mnt/Jogos" = {
     device = "/dev/disk/by-uuid/a26bc13c-c5a6-4b90-a8b3-dfef3f16a2c9";
     fsType = "btrfs";
@@ -45,6 +48,7 @@
       "noatime"
       "nofail"
       "compress=zstd"
+      "autodefrag"
     ];
   };
 

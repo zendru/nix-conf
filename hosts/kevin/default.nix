@@ -117,7 +117,7 @@
   i18n.defaultLocale = "pt_BR.UTF-8";
   console.keyMap = "br-abnt2";
 
-  # Hardware: Ryzen 5 2600 + 16GB RAM + RX 7600
+  # Hardware: Ryzen 5 3500X + 16GB RAM + RX 7600
   hardware = {
     enableRedistributableFirmware = true;
     graphics = {
