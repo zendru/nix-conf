@@ -234,6 +234,18 @@
 
     # Extração de RAR no Ark (o RAR é proprietário, o Ark usa esse binário)
     pkgs.unrar
+
+    # Trabalho: office, impressão e digitalização
+    pkgs.libreoffice-qt
+    pkgs.kdePackages.print-manager
+    pkgs.system-config-printer
+    pkgs.kdePackages.skanlite
+
+    # Certificado digital (A1/A3) nos navegadores
+    pkgs.nss.tools # certutil (Firefox/Chrome usam banco NSS)
+    pkgs.opensc # módulo PKCS#11 para token A3
+    pkgs.pcsc-tools # pcsc_scan para diagnosticar leitor
+    pkgs.p11-kit
   ];
 
   # Ensure Flathub is configured on first boot

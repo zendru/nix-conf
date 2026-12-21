@@ -188,6 +188,13 @@
     };
   };
 
+  # Impressão (CUPS) e digitalização (SANE)
+  services.printing.enable = true;
+  hardware.sane.enable = true;
+
+  # Smartcards/tokens (certificado digital A3)
+  services.pcscd.enable = true;
+
   # User
   users.users.Yuhw = {
     isNormalUser = true;
@@ -242,6 +249,18 @@
     adw-gtk3
     qt6Packages.qtstyleplugin-kvantum
     gearlever
+    qbittorrent
+    localsend
+    keepassxc
+
+    # Arquivos e terminal
+    _7zz
+    fzf
+    zoxide
+    bat
+    eza
+    fd
+    trash-cli
 
     # Virtualização e containers
     winboat

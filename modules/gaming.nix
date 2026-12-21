@@ -1,4 +1,9 @@
-{ inputs, lib, pkgs, ... }:
+{
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   # dmem cgroup (Valve VRAM priority patch) — o kernel CachyOS já traz a parte do kernel
@@ -23,30 +28,34 @@ let
   # /usr/lib do rootfs, para as opções de MangoHud/GameMode/Gamescope
   # funcionarem nos jogos.
   twintaillauncherWithExtras =
-    inputs.twintaillauncher.packages.${pkgs.stdenv.hostPlatform.system}.default.override {
-      targetPkgs = p: [
-        p.gtk3
-        p.glib
-        p.cairo
-        p.pango
-        p.gdk-pixbuf
-        p.harfbuzz
-        p.webkitgtk_4_1
-        p.libsoup_3
-        p.openssl
-        p.vulkan-loader
-        p.glib-networking
-        p.libayatana-appindicator
-        p.coreutils
-        p.bash
-        p.mangohud
-        p.gamemode
-        p.gamescope
-      ] ++ lib.optionals (p.stdenv.hostPlatform.isx86_64) [
-        p.pkgsi686Linux.glibc
-        p.pkgsi686Linux.gcc-unwrapped.lib
-      ];
-    };
+    inputs.twintaillauncher.packages.${pkgs.stdenv.hostPlatform.system}.default.override
+      {
+        targetPkgs =
+          p:
+          [
+            p.gtk3
+            p.glib
+            p.cairo
+            p.pango
+            p.gdk-pixbuf
+            p.harfbuzz
+            p.webkitgtk_4_1
+            p.libsoup_3
+            p.openssl
+            p.vulkan-loader
+            p.glib-networking
+            p.libayatana-appindicator
+            p.coreutils
+            p.bash
+            p.mangohud
+            p.gamemode
+            p.gamescope
+          ]
+          ++ lib.optionals (p.stdenv.hostPlatform.isx86_64) [
+            p.pkgsi686Linux.glibc
+            p.pkgsi686Linux.gcc-unwrapped.lib
+          ];
+      };
 
   # Port fiel do /usr/bin/game-performance do cachyos-settings
   gamePerformance = pkgs.writeShellApplication {
@@ -205,6 +214,11 @@ in
     twintaillauncherWithExtras
     protonplus
     protontricks
+    gamescope
+    lutris
+    umu-launcher
+    bottles
+    mangohud
     vkbasalt
     gamePerformance
     libnotify
