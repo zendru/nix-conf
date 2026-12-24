@@ -35,11 +35,11 @@
     {
       formatter.${system} = pkgs.nixfmt;
 
-      nixosConfigurations.kevin = nixpkgs.lib.nixosSystem {
+      nixosConfigurations.yuhw-pc = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs = { inherit inputs; };
         modules = [
-          ./hosts/kevin
+          ./hosts/yuhw-pc
           chaotic.nixosModules.default
         ];
       };
