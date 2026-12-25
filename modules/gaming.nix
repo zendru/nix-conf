@@ -197,7 +197,21 @@ in
   hardware.uinput.enable = true;
 
   # GameMode & Gamescope
-  programs.gamemode.enable = true;
+  programs.gamemode = {
+    enable = true;
+    settings = {
+      general = {
+        desiredgov = "performance";
+        defaultgov = "powersave";
+      };
+      custom = {
+        # O amd-pstate-epp não restaura o EPP sozinho ao sair do GameMode;
+        # trocar o perfil do PPD restaura governor, EPP e o modo do scx_lavd.
+        start = "${pkgs.power-profiles-daemon}/bin/powerprofilesctl set performance";
+        end = "${pkgs.power-profiles-daemon}/bin/powerprofilesctl set balanced";
+      };
+    };
+  };
   programs.gamescope = {
     enable = true;
     # Permite o gamescope dar prioridade (nice) a si mesmo
@@ -284,7 +298,17 @@ in
     enable = true;
     config = {
       default_sched = "scx_lavd";
-      default_mode = "Gaming";
+      default_mode = "Auto";
+      scheds = {
+        scx_lavd = {
+          # Segue o perfil ativo do PPD: performance em jogo, balanced fora.
+          auto_mode = [
+            "--autopower"
+            "--pinned-slice-us"
+            "500"
+          ];
+        };
+      };
     };
   };
 
