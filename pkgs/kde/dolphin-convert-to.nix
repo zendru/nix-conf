@@ -21,6 +21,8 @@
 let
   # PDF -> Word usa pdf2docx (com fallback para LibreOffice no próprio script).
   pdf2docxPython = python3.withPackages (ps: [ ps.pdf2docx ]);
+  # Progresso na bandeja do KDE via org.kde.JobViewServer.
+  trayPython = python3.withPackages (ps: [ ps.dbus-python ]);
 in
 stdenv.mkDerivation {
   pname = "dolphin-convert-to";
@@ -32,7 +34,10 @@ stdenv.mkDerivation {
     hash = "sha256-daYipvYQw/uatkXLY/H096V5pQav1HjFZBWezwpCIZI=";
   };
 
-  patches = [ ./dolphin-convert-to-mov.patch ];
+  patches = [
+    ./dolphin-convert-to-mov.patch
+    ./dolphin-convert-to-gpu-tray.patch
+  ];
 
   nativeBuildInputs = [ makeWrapper ];
 
@@ -73,6 +78,37 @@ stdenv.mkDerivation {
     EOF
         chmod 644 "$out/share/kio/servicemenus/dolphin-convert-to-mov.desktop"
 
+        # Conversões usando a GPU (VAAPI): entradas separadas no submenu próprio.
+        cat > "$out/share/kio/servicemenus/dolphin-convert-to-gpu.desktop" <<'EOF'
+    [Desktop Entry]
+    Type=Service
+    MimeType=video/*;
+    Actions=convertto-54-gpu-av1;convertto-54-gpu-mp4;convertto-54-gpu-mov;
+    X-KDE-Protocols=file,desktop,recentlyused,baloosearch,timeline
+    X-KDE-Submenu=Convert to (GPU)
+    X-KDE-Submenu[pt_BR]=Converter para (GPU)
+
+    [Desktop Action convertto-54-gpu-av1]
+    Name=AV1 - GPU (.mp4)
+    Icon=video-mp4
+    Exec=@BIN@ av1 %F
+
+    [Desktop Action convertto-54-gpu-mp4]
+    Name=MP4 - GPU (H.264) (.mp4)
+    Icon=video-mp4
+    Exec=@BIN@ mp4-gpu %F
+
+    [Desktop Action convertto-54-gpu-mov]
+    Name=MOV - DaVinci Resolve (GPU) (.mov)
+    Icon=video-mp4
+    Exec=@BIN@ mov-gpu %F
+    EOF
+        chmod 644 "$out/share/kio/servicemenus/dolphin-convert-to-gpu.desktop"
+
+        install -Dm755 ${./dolphin-convert-to-tray.py} "$out/libexec/dolphin-convert-to-tray"
+        substituteInPlace "$out/libexec/dolphin-convert-to-tray" \
+          --replace-fail '#!/usr/bin/env python3' "#!${trayPython}/bin/python3"
+
         substituteInPlace "$out/share/kio/servicemenus"/*.desktop \
           --replace-fail '@BIN@' "$out/bin/dolphin-convert-to"
 
@@ -93,7 +129,8 @@ stdenv.mkDerivation {
               kdePackages.kdialog
             ]
           } \
-          --set PDF2DOCX_PY "${pdf2docxPython}/bin/python"
+          --set PDF2DOCX_PY "${pdf2docxPython}/bin/python" \
+          --set DOLPHIN_CONVERT_TO_TRAY "$out/libexec/dolphin-convert-to-tray"
 
         runHook postInstall
   '';

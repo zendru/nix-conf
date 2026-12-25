@@ -18,15 +18,25 @@
    Audio                       → mp3 ogg wav flac m4a
  
  Results go next to the originals and never overwrite existing files.
-@@ -337,6 +337,11 @@
+@@ -337,6 +337,21 @@
        if [ ${#enc[@]} -eq 0 ]; then log="$NO_H264"; st=1
        else log="$(ff -i "$f" -map 0:v:0 -map '0:a?' -sn -vf "$EVEN" "${enc[@]}" -pix_fmt yuv420p \
                      -c:a aac -b:a 160k -movflags +faststart "$out" 2>&1)" || st=$?; fi ;;
-+    video:mov)  # H.264 + PCM 16-bit LE para o DaVinci Resolve
-+      need ffmpeg ffmpeg; mapfile -t enc < <(h264)
-+      if [ ${#enc[@]} -eq 0 ]; then log="$NO_H264"; st=1
-+      else log="$(ff -i "$f" -map 0:v:0 -map '0:a?' -sn -vf "$EVEN" "${enc[@]}" -pix_fmt yuv420p \
-+                    -c:a pcm_s16le -movflags +faststart "$out" 2>&1)" || st=$?; fi ;;
++    video:mov)  # H.264/HEVC vai sem reencode; áudio PCM 16-bit LE (DaVinci Resolve)
++      need ffmpeg ffmpeg
++      vcodec="$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "$f" 2>/dev/null)"
++      case "$vcodec" in
++        h264|hevc)
++          log="$(ff -i "$f" -map 0:v:0 -map '0:a?' -sn -c:v copy -c:a pcm_s16le \
++                     -movflags +faststart "$out" 2>&1)" || st=$? ;;
++      esac
++      if [ $st -ne 0 ] || [ ! -s "$out" ]; then
++        rm -f -- "$out"
++        mapfile -t enc < <(h264)
++        if [ ${#enc[@]} -eq 0 ]; then log="$NO_H264"; st=1
++        else log="$(ff -i "$f" -map 0:v:0 -map '0:a?' -sn -vf "$EVEN" "${enc[@]}" -pix_fmt yuv420p \
++                      -c:a pcm_s16le -movflags +faststart "$out" 2>&1)" || st=$?; fi
++      fi ;;
      video:mkv)  # lossless remux first; re-encode only if the streams don't fit in MKV
        need ffmpeg ffmpeg
        if ! log="$(ff -i "$f" -map 0 -map '-0:d?' -c copy "$out" 2>&1)" &&

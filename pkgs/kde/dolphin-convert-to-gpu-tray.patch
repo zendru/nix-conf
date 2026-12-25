@@ -1,0 +1,239 @@
+--- a/bin/dolphin-convert-to
++++ b/bin/dolphin-convert-to
+@@ -19,7 +19,7 @@
+   [spreadsheet]="pdf xlsx ods csv"
+   [presentation]="pdf pptx odp"
+   [image]="pdf png jpg webp ico"
+-  [video]="mp4 mov mkv webm gif mp3 ogg wav flac m4a"
++  [video]="mp4 mov mkv webm gif mp3 ogg wav flac m4a av1 mp4-gpu mov-gpu"
+   [audio]="mp3 ogg wav flac m4a"
+ )
+ 
+@@ -36,6 +36,7 @@
+   PNG JPG WebP BMP TIFF GIF JXL SVG ICO
+                               → pdf png jpg webp ico, or pdf-merge (all images into one PDF)
+   Video                       → mp4 mov mkv webm gif mp3 (also ogg wav flac m4a)
++  Video (GPU)                 → av1 mp4-gpu mov-gpu
+   Audio                       → mp3 ogg wav flac m4a
+ 
+ Results go next to the originals and never overwrite existing files.
+@@ -50,6 +51,7 @@
+ esac
+ fmt="$1"; shift
+ [ $# -gt 0 ] || { usage >&2; exit 2; }
++case "$fmt" in av1|mp4-gpu) oext=mp4 ;; mov-gpu) oext=mov ;; *) oext="$fmt" ;; esac
+ 
+ DATA="${XDG_DATA_HOME:-$HOME/.local/share}/dolphin-convert-to"
+ PDF2DOCX_PY="$DATA/venv/bin/python"
+@@ -81,7 +83,7 @@
+ 
+ # --- Temporary files: always removed, whatever happens --------------------------------------------
+ TMPS=()
+-cleanup() { [ ${#TMPS[@]} -eq 0 ] || rm -rf -- "${TMPS[@]}"; }
++cleanup() { tray_stop; [ ${#TMPS[@]} -eq 0 ] || rm -rf -- "${TMPS[@]}"; }
+ trap cleanup EXIT
+ trap 'exit 130' INT TERM
+ 
+@@ -93,6 +95,66 @@
+   chmod "$(printf '%o' $((0666 & ~0$(umask))))" -- "$REPLY"   # mktemp creates 0600; use the usual mode
+ }
+ 
++# --- KDE tray progress via org.kde.JobViewServer -----------------------------------------------
++TRAY_FD=-1; TRAY_PID=""; TRAY_PROG=""; FF_PROGRESS=""
++tray_close_fd() {
++  [ "$TRAY_FD" -ge 0 ] || return 0
++  eval "exec ${TRAY_FD}>&-" 2>/dev/null || true
++  TRAY_FD=-1
++}
++tray_forget() {  # helper desistiu/sem JobViewServer: não deixar SIGPIPE matar a conversão
++  tray_close_fd
++  FF_PROGRESS=""
++  if [ -n "$TRAY_PID" ]; then
++    kill "$TRAY_PID" 2>/dev/null || true
++    wait "$TRAY_PID" 2>/dev/null || true
++    TRAY_PID=""
++  fi
++}
++tray_send() {  # pipe quebrado (helper saiu) não pode derrubar a conversão via SIGPIPE
++  [ "$TRAY_FD" -ge 0 ] || return 0
++  trap '' PIPE
++  if ! printf '%s\n' "$1" >&"$TRAY_FD" 2>/dev/null; then
++    trap - PIPE
++    tray_forget
++    return 0
++  fi
++  trap - PIPE
++}
++tray_stop() {
++  if [ "$TRAY_FD" -ge 0 ]; then
++    tray_send "done"
++    tray_close_fd
++  fi
++  if [ -n "$TRAY_PID" ]; then wait "$TRAY_PID" 2>/dev/null || true; TRAY_PID=""; fi
++}
++tray_start() {
++  local helper="${DOLPHIN_CONVERT_TO_TRAY:-}"
++  if [ -z "$helper" ] || [ ! -x "$helper" ] || [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
++    return 0
++  fi
++  TRAY_PROG="$(mktemp 2>/dev/null)" || { TRAY_PROG=""; return 0; }
++  TMPS+=("$TRAY_PROG")
++  : > "$TRAY_PROG"
++  FF_PROGRESS="$TRAY_PROG"
++  coproc CONVTRAY { "$helper" "$TRAY_PROG" "$TITLE" 2>/dev/null; }
++  TRAY_PID="$CONVTRAY_PID"
++  TRAY_FD="${CONVTRAY[1]}"
++}
++tray_file() {  # tray_file <index> <count> <duration> <name>
++  [ "$TRAY_FD" -ge 0 ] || return 0
++  local label="${4//$'\n'/ }"
++  [ -n "$FF_PROGRESS" ] && : > "$FF_PROGRESS"
++  tray_send "file $1 $2 ${3:-0} $label"
++}
++tray_done() {  # tray_done [error message]
++  if [ "$TRAY_FD" -ge 0 ]; then
++    tray_send "done ${1:-}"
++    tray_close_fd
++  fi
++  if [ -n "$TRAY_PID" ]; then wait "$TRAY_PID" 2>/dev/null || true; TRAY_PID=""; fi
++}
++
+ exists() { [ -e "$1" ] || [ -L "$1" ]; }
+ free_path() {  # free_path <base without extension> <ext>
+   local base="$1" ext="$2" p="$1.$2" n=1
+@@ -171,8 +233,28 @@
+   return $st
+ }
+ 
+-ff() { ffmpeg -nostdin -hide_banner -loglevel error -y "$@"; }
++ff() {
++  if [ -n "$FF_PROGRESS" ]; then
++    ffmpeg -nostdin -hide_banner -loglevel error -y -progress "$FF_PROGRESS" "$@"
++  else
++    ffmpeg -nostdin -hide_banner -loglevel error -y "$@"
++  fi
++}
+ EVEN='scale=trunc(iw/2)*2:trunc(ih/2)*2'
++vaapi_dev() {
++  local d
++  for d in /dev/dri/renderD[0-9]*; do [ -e "$d" ] && { printf '%s' "$d"; return 0; }; done
++  return 1
++}
++av1_bitrate() {
++  local h
++  h="$(ffprobe -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 "$1" 2>/dev/null)"
++  h="${h%%,*}"; [[ "$h" =~ ^[0-9]+$ ]] || h=1080
++  if [ "$h" -le 480 ]; then printf '1500k'
++  elif [ "$h" -le 720 ]; then printf '3M'
++  elif [ "$h" -le 1080 ]; then printf '5M'
++  else printf '10M'; fi
++}
+ h264() {  # prints H.264 encoder options: libx264, or OpenH264 where only that is available
+   local encs; encs="$(ffmpeg -hide_banner -encoders 2>/dev/null)"
+   if grep -q ' libx264 ' <<<"$encs"; then printf '%s\n' -c:v libx264 -crf 22 -preset medium
+@@ -257,7 +339,11 @@
+ fail_with() { fail=$((fail+1)); errs+="• $name: $1${NL}"; }
+ last_lines() { tail -2 <<<"$1" | tr '\n' ' '; }
+ 
++SECONDS=0
++tray_start
++files_n=$#; file_i=0
+ for f in "$@"; do
++  file_i=$((file_i+1))
+   name="${f##*/}"
+   if [ ! -f "$f" ]; then fail_with "$(t "file not found" "no se encontró el archivo")"; continue; fi
+   ext="$(ext_of "$f")"; base="${f%.*}"; [ -z "$ext" ] && base="$f"
+@@ -267,13 +353,19 @@
+     fail_with "$(t "can't be converted to .$fmt" "no se puede convertir a .$fmt")"; continue
+   fi
+   if [ ! -w "$dir" ]; then fail_with "$(t "the folder is read-only" "la carpeta es de solo lectura")"; continue; fi
++  dur=0
++  if [ "$kind" = video ] || [ "$kind" = audio ]; then
++    dur="$(ffprobe -v error -show_entries format=duration -of csv=p=0 -- "$f" 2>/dev/null)"
++    [[ "$dur" =~ ^[0-9]+([.][0-9]+)?$ ]] || dur=0
++  fi
++  tray_file "$file_i" "$files_n" "$dur" "$name"
+ 
+   # PDF → images: one page goes next to the PDF; several go into a new folder "name (pages)"
+   if [ "$kind" = pdf ] && { [ "$fmt" = png ] || [ "$fmt" = jpg ]; }; then
+     need pdftoppm poppler-utils
+     npages="$(pdfinfo "$f" 2>/dev/null | sed -n 's/^Pages: *//p')"
+     if [ "${npages:-0}" = 1 ]; then
+-      tmpfile "$dir" "$fmt"; out="$REPLY"
++      tmpfile "$dir" "$oext"; out="$REPLY"
+       if log="$(pdftoppm -r 150 "-${fmt/jpg/jpeg}" -singlefile "$f" "${out%.*}" 2>&1)" && [ -s "$out" ] &&
+          publish "$out" "$base" "$fmt"; then ok=$((ok+1))
+       else rm -f -- "$out"; fail_with "$(last_lines "${log:-$(t 'no result file was produced' 'no se generó el archivo de resultado')}")"; fi
+@@ -292,7 +384,7 @@
+     fail_with "$(last_lines "${log:-$(t 'no result file was produced' 'no se generó el archivo de resultado')}")"; continue
+   fi
+ 
+-  if tmpfile "$dir" "$fmt"; then out="$REPLY"; else
++  if tmpfile "$dir" "$oext"; then out="$REPLY"; else
+     fail_with "$(t "could not write in the folder" "no se pudo escribir en la carpeta")"; continue
+   fi
+   log=""; st=0
+@@ -352,6 +444,43 @@
+         else log="$(ff -i "$f" -map 0:v:0 -map '0:a?' -sn -vf "$EVEN" "${enc[@]}" -pix_fmt yuv420p \
+                       -c:a pcm_s16le -movflags +faststart "$out" 2>&1)" || st=$?; fi
+       fi ;;
++    video:av1)  # AV1 por hardware (VAAPI), MP4/AAC
++      need ffmpeg ffmpeg
++      if va="$(vaapi_dev)"; then
++        br="$(av1_bitrate "$f")"
++        log="$(ff -init_hw_device "vaapi=va:$va" -i "$f" -map 0:v:0 -map '0:a?' -sn \
++                   -vf "$EVEN,format=nv12,hwupload" -c:v av1_vaapi -b:v "$br" \
++                   -c:a aac -b:a 160k -movflags +faststart "$out" 2>&1)" || st=$?
++      else
++        log="$(t "No VAAPI device found in /dev/dri." "No se encontró dispositivo VAAPI en /dev/dri.")"; st=1
++      fi ;;
++    video:mp4-gpu)  # H.264 por hardware (VAAPI), MP4/AAC
++      need ffmpeg ffmpeg
++      if va="$(vaapi_dev)"; then
++        log="$(ff -init_hw_device "vaapi=va:$va" -i "$f" -map 0:v:0 -map '0:a?' -sn \
++                   -vf "$EVEN,format=nv12,hwupload" -c:v h264_vaapi -rc_mode CQP -qp 26 \
++                   -c:a aac -b:a 160k -movflags +faststart "$out" 2>&1)" || st=$?
++      else
++        log="$(t "No VAAPI device found in /dev/dri." "No se encontró dispositivo VAAPI en /dev/dri.")"; st=1
++      fi ;;
++    video:mov-gpu)  # MOV Resolve: copia H.264/HEVC ou usa H.264 VAAPI + PCM 16-bit LE
++      need ffmpeg ffmpeg
++      vcodec="$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "$f" 2>/dev/null)"
++      case "$vcodec" in
++        h264|hevc)
++          log="$(ff -i "$f" -map 0:v:0 -map '0:a?' -sn -c:v copy -c:a pcm_s16le \
++                     -movflags +faststart "$out" 2>&1)" || st=$? ;;
++      esac
++      if [ $st -ne 0 ] || [ ! -s "$out" ]; then
++        rm -f -- "$out"
++        if va="$(vaapi_dev)"; then
++          log="$(ff -init_hw_device "vaapi=va:$va" -i "$f" -map 0:v:0 -map '0:a?' -sn \
++                     -vf "$EVEN,format=nv12,hwupload" -c:v h264_vaapi -rc_mode CQP -qp 26 \
++                     -c:a pcm_s16le -movflags +faststart "$out" 2>&1)" || st=$?
++        else
++          log="$(t "No VAAPI device found in /dev/dri." "No se encontró dispositivo VAAPI en /dev/dri.")"; st=1
++        fi
++      fi ;;
+     video:mkv)  # lossless remux first; re-encode only if the streams don't fit in MKV
+       need ffmpeg ffmpeg
+       if ! log="$(ff -i "$f" -map 0 -map '-0:d?' -c copy "$out" 2>&1)" &&
+@@ -385,7 +514,7 @@
+       fi ;;
+   esac
+ 
+-  if [ $st -eq 0 ] && [ -s "$out" ] && publish "$out" "$base" "$fmt"; then
++  if [ $st -eq 0 ] && [ -s "$out" ] && publish "$out" "$base" "$oext"; then
+     ok=$((ok+1))
+   else
+     rm -f -- "$out"
+@@ -393,7 +522,9 @@
+   fi
+ done
+ 
+-[ $ok -gt 0 ] && notify "$(t "Done: $ok file(s) converted to ${fmt^^}" "Listo: $ok archivo(s) convertido(s) a ${fmt^^}")"
++if [ $fail -gt 0 ]; then tray_done "Failed"; else tray_done ""; fi
++elapsed="$((SECONDS / 60)):$(printf '%02d' $((SECONDS % 60)))"
++[ $ok -gt 0 ] && notify "$(t "Done: $ok file(s) converted to ${fmt^^} ($elapsed)" "Listo: $ok archivo(s) convertido(s) a ${fmt^^} ($elapsed)")"
+ if [ $fail -gt 0 ]; then
+   error "$(t "Could not convert $fail file(s):" "No se pudo convertir $fail archivo(s):")${NL}${NL}$errs"
+   exit 1
