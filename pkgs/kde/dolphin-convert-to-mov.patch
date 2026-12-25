@@ -1,0 +1,32 @@
+--- a/bin/dolphin-convert-to
++++ b/bin/dolphin-convert-to
+@@ -19,7 +19,7 @@
+   [spreadsheet]="pdf xlsx ods csv"
+   [presentation]="pdf pptx odp"
+   [image]="pdf png jpg webp ico"
+-  [video]="mp4 mkv webm gif mp3 ogg wav flac m4a"
++  [video]="mp4 mov mkv webm gif mp3 ogg wav flac m4a"
+   [audio]="mp3 ogg wav flac m4a"
+ )
+ 
+@@ -35,7 +35,7 @@
+   PowerPoint, ODP             → pdf pptx odp
+   PNG JPG WebP BMP TIFF GIF JXL SVG ICO
+                               → pdf png jpg webp ico, or pdf-merge (all images into one PDF)
+-  Video                       → mp4 mkv webm gif mp3 (also ogg wav flac m4a)
++  Video                       → mp4 mov mkv webm gif mp3 (also ogg wav flac m4a)
+   Audio                       → mp3 ogg wav flac m4a
+ 
+ Results go next to the originals and never overwrite existing files.
+@@ -337,6 +337,11 @@
+       if [ ${#enc[@]} -eq 0 ]; then log="$NO_H264"; st=1
+       else log="$(ff -i "$f" -map 0:v:0 -map '0:a?' -sn -vf "$EVEN" "${enc[@]}" -pix_fmt yuv420p \
+                     -c:a aac -b:a 160k -movflags +faststart "$out" 2>&1)" || st=$?; fi ;;
++    video:mov)  # H.264 + PCM 16-bit LE para o DaVinci Resolve
++      need ffmpeg ffmpeg; mapfile -t enc < <(h264)
++      if [ ${#enc[@]} -eq 0 ]; then log="$NO_H264"; st=1
++      else log="$(ff -i "$f" -map 0:v:0 -map '0:a?' -sn -vf "$EVEN" "${enc[@]}" -pix_fmt yuv420p \
++                    -c:a pcm_s16le -movflags +faststart "$out" 2>&1)" || st=$?; fi ;;
+     video:mkv)  # lossless remux first; re-encode only if the streams don't fit in MKV
+       need ffmpeg ffmpeg
+       if ! log="$(ff -i "$f" -map 0 -map '-0:d?' -c copy "$out" 2>&1)" &&

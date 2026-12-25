@@ -2,7 +2,7 @@
 
 let
   # Tema do SDDM (Breeze) com o mesmo papel de parede do desktop.
-  sddmTheme = pkgs.callPackage ../pkgs/sddm-breeze-material-you.nix { };
+  sddmTheme = pkgs.callPackage ../pkgs/kde/sddm-breeze-material-you.nix { };
 in
 {
   # KDE Plasma 6 (Wayland)
@@ -55,7 +55,9 @@ in
   environment.systemPackages = [
     # Menus de contexto do Dolphin para manipular imagens (redimensionar,
     # converter, metadados, wallpaper...).
-    (pkgs.callPackage ../pkgs/kde-service-menu-reimage.nix { })
+    (pkgs.callPackage ../pkgs/kde/kde-service-menu-reimage.nix { })
+    # Menu "Convert to" no Dolphin: documentos (PDF/Office), imagens, vídeo e áudio.
+    (pkgs.callPackage ../pkgs/kde/dolphin-convert-to.nix { })
 
     (pkgs.writeShellApplication {
       name = "kde-material-you-gtk";
@@ -316,6 +318,15 @@ in
         pkill -USR1 -x kitty 2>/dev/null || true
       '';
     })
+
+    # Aparência e apps do desktop (Material You, GTK/Qt e utilitários KDE)
+    pkgs.kde-material-you-colors
+    pkgs.plasma-panel-colorizer
+    pkgs.tokyonight-gtk-theme
+    pkgs.adw-gtk3
+    pkgs.qt6Packages.qtstyleplugin-kvantum
+    pkgs.kdePackages.filelight
+    pkgs.haruna
 
     # Extras do KDE
     pkgs.kdePackages.kio-admin # "abrir como administrador" no Dolphin

@@ -217,7 +217,6 @@
     btop
     fastfetch
     cpu-x
-    kdePackages.filelight
     gnome-disk-utility
     bash-completion
     starship
@@ -235,7 +234,6 @@
     opencode-desktop
     kitty
     geany
-    haruna
     equibop
     fluxer-bin
     remmina
@@ -243,11 +241,6 @@
     jamesdsp
     zapzap
     megasync
-    plasma-panel-colorizer
-    kde-material-you-colors
-    tokyonight-gtk-theme
-    adw-gtk3
-    qt6Packages.qtstyleplugin-kvantum
     gearlever
     qbittorrent
     localsend

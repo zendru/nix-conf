@@ -9,7 +9,7 @@ let
   # dmem cgroup (Valve VRAM priority patch) — o kernel CachyOS já traz a parte do kernel
   dmemcgBooster = pkgs.callPackage ../pkgs/dmemcg-booster.nix { };
   kcgroupsDmemcg = pkgs.callPackage ../pkgs/kcgroups-dmemcg.nix { };
-  plasmaForegroundBooster = pkgs.callPackage ../pkgs/plasma-foreground-booster.nix {
+  plasmaForegroundBooster = pkgs.callPackage ../pkgs/kde/plasma-foreground-booster.nix {
     kcgroups-dmemcg = kcgroupsDmemcg;
   };
 
@@ -266,6 +266,8 @@ in
   services.lact.enable = true;
   services.zerotierone.enable = true;
   services.tailscale.enable = true;
+  # Abre a UDP 41641 para conexões diretas (evita cair no relay DERP).
+  services.tailscale.openFirewall = true;
 
   services.sunshine = {
     enable = true;
