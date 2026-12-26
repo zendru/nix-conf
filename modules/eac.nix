@@ -206,9 +206,6 @@ in
       "module.sig_enforce=1"
       "sysctl.kernel.kexec_load_disabled=1"
       "intel_iommu=on"
-      # Ryzen 5 3500X (Zen 2) tem CPPC; cai para acpi-cpufreq sozinho se a BIOS não expuser
-      "amd_pstate=active"
-
     ];
     loader.systemd-boot.extraInstallCommands = ''
       ${pkgs.coreutils}/bin/install -Dm644 "${cachyos.systemd-boot-cachyos-signed}/systemd-bootx64.efi" \

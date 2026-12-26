@@ -32,6 +32,54 @@
                                  'text += f"StartupWMClass={self.StartupWMClass}\n"'
               '';
             });
+            # O libclang 23 passou a retornar a declaração antecipada de
+            # structs com typedef (ex.: fz_pixmap), quebrando o gerador de
+            # wrappers do mupdf-1.28.5 (scripts/wrap/parse.py). Usa os bindings
+            # Python do clang em LLVM 21, como no nixpkgs anterior.
+            clang =
+              let
+                libclang = prev.llvmPackages_21.libclang;
+              in
+              pysuper.buildPythonPackage {
+                pname = "clang";
+                version = libclang.version;
+                pyproject = true;
+
+                inherit (libclang) src;
+
+                build-system = [ pysuper.setuptools ];
+
+                postUnpack = ''
+                  sourceRoot="$sourceRoot/clang/bindings/python"
+                '';
+
+                postPatch = ''
+                  cat > pyproject.toml <<'EOF'
+                  [build-system]
+                  requires = ["setuptools>=42"]
+                  build-backend = "setuptools.build_meta"
+                  EOF
+
+                  cat > setup.cfg <<'EOF'
+                  [metadata]
+                  name = clang
+                  version = ${libclang.version}
+
+                  [options]
+                  packages = clang
+                  EOF
+
+                  # set passed libclang for runtime
+                  echo 'Config.set_library_path("${prev.lib.getLib libclang}/lib")' >> ./clang/cindex.py
+                '';
+
+                nativeCheckInputs = [ pysuper.pytestCheckHook ];
+
+                meta = libclang.meta // {
+                  description = "Python bindings for the C language family frontend for LLVM";
+                  maintainers = [ ];
+                };
+              };
           };
         };
       })

@@ -13,6 +13,20 @@ let
     kcgroups-dmemcg = kcgroupsDmemcg;
   };
 
+  # O Clang 23 passou a tratar -Wincompatible-pointer-types como erro por
+  # padrão; o configure do gnustep-base (dependência do Bottles) testa
+  # -fconstant-string-class com código que gera esse aviso.
+  fixGNUstepBaseAttrs = old: {
+    env = (old.env or { }) // {
+      NIX_CFLAGS_COMPILE = (old.env.NIX_CFLAGS_COMPILE or "") + " -Wno-error=incompatible-pointer-types";
+    };
+    postPatch = (old.postPatch or "") + ''
+      # O Clang 23 passou a rejeitar __block em ivar; o campo não precisa dele.
+      substituteInPlace Headers/Foundation/NSBackgroundActivityScheduler.h \
+        --replace-fail "BLOCK_SCOPE GSScheduledBlock _block;" "GSScheduledBlock _block;"
+    '';
+  };
+
   # Heroic roda dentro de um FHS (bwrap); sem isso ele não enxerga o
   # mangohud/gamemode instalados no sistema.
   heroicWithExtras = pkgs.heroic.override {
@@ -154,7 +168,13 @@ let
 in
 {
   # Drivers / GPU
-  chaotic.mesa-git.enable = true;
+  # Mesa estável do nixpkgs (cacheado). O módulo/flake do chaotic continua
+  # habilitado para facilitar voltar ao mesa-git quando estabilizar.
+  nixpkgs.overlays = lib.mkAfter [
+    (_final: prev: {
+      gnustep-base = prev.gnustep-base.overrideAttrs fixGNUstepBaseAttrs;
+    })
+  ];
   hardware.amdgpu.overdrive.enable = true;
   environment.sessionVariables = {
     AMD_VULKAN_ICD = "RADV";
@@ -176,12 +196,9 @@ in
 
   # Páginas grandes em madvise: menos stutter de alocação
   # gpu_recovery: recupera a GPU de um hang em vez de travar o sistema
-  # mitigations=off: mais desempenho de CPU, mas desliga as proteções contra
-  # Spectre/Meltdown etc. Remova esta linha se quiser voltar ao padrão seguro.
   boot.kernelParams = [
     "transparent_hugepage=madvise"
     "amdgpu.gpu_recovery=1"
-    "mitigations=off"
   ];
 
   # Steam
