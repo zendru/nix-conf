@@ -3,6 +3,48 @@
 let
   # Tema do SDDM (Breeze) com o mesmo papel de parede do desktop.
   sddmTheme = pkgs.callPackage ../pkgs/kde/sddm-breeze-material-you.nix { };
+  # Tema GTK "Wild OS Glass" (base adw-gtk3 + camada de vidro azulada que
+  # segue a paleta Material You do wallpaper).
+  wildosGlass = pkgs.callPackage ../pkgs/gtk/wildos-glass.nix { };
+  # Decoração de janela do KWin no mesmo estilo (título escuro, botões
+  # redondos com chevron/X).
+  wildosDecoration = pkgs.callPackage ../pkgs/kde/wildos-window-decoration.nix { };
+
+  # O kded/gtkconfig do KDE reescreve colors.css com as cores do Breeze quando
+  # o esquema muda, apagando o bloco do kde-material-you-gtk. Este serviço
+  # observa colors.css/gtk.css e reaplica o bloco quando ele some.
+  gtkColorsReassert = pkgs.writeShellApplication {
+    name = "kde-gtk-colors-reassert";
+    runtimeInputs = with pkgs; [
+      bash
+      coreutils
+      gnugrep
+      inotify-tools
+    ];
+    text = ''
+      set -euo pipefail
+
+      mkdir -p "$HOME/.config/gtk-3.0" "$HOME/.config/gtk-4.0"
+      /run/current-system/sw/bin/kde-material-you-gtk >/dev/null 2>&1 || true
+
+      inotifywait -m -q -e close_write -e moved_to -e create --format '%w%f' \
+        "$HOME/.config/gtk-3.0" "$HOME/.config/gtk-4.0" |
+      while IFS= read -r path; do
+        case "$path" in
+          */colors.css)
+            if ! grep -q 'kde-material-you-gtk:start' "$path" 2>/dev/null; then
+              /run/current-system/sw/bin/kde-material-you-gtk >/dev/null 2>&1 || true
+            fi
+            ;;
+          */gtk.css)
+            if ! grep -q 'wildos-glass.css' "$path" 2>/dev/null; then
+              /run/current-system/sw/bin/kde-material-you-gtk >/dev/null 2>&1 || true
+            fi
+            ;;
+        esac
+      done
+    '';
+  };
 in
 {
   # KDE Plasma 6 (Wayland)
@@ -47,10 +89,24 @@ in
   # Integração com celular (firewall e uinput configurados pela opção).
   programs.kdeconnect.enable = true;
 
-  # Tema GTK3/4 no visual do libadwaita (dark). O kde-material-you-colors
-  # recolore o Plasma conforme o papel de parede; o hook abaixo sincroniza
-  # o accent do adw-gtk3-dark com a paleta Material You gerada por ele.
-  environment.sessionVariables.GTK_THEME = "adw-gtk3-dark";
+  systemd.user.services.kde-gtk-colors-reassert = {
+    description = "Reapply Wild OS Glass CSS after KDE overwrites GTK colors.css";
+    wantedBy = [ "graphical-session.target" ];
+    partOf = [ "graphical-session.target" ];
+    after = [ "graphical-session.target" ];
+    serviceConfig = {
+      ExecStart = "${gtkColorsReassert}/bin/kde-gtk-colors-reassert";
+      Restart = "always";
+      RestartSec = 2;
+    };
+  };
+
+  # Tema GTK3/4 "Wild OS Glass": base adw-gtk3 + camada translúcida azulada
+  # no estilo da janela de loading do Wild OS. O kde-material-you-colors
+  # recolore tudo conforme o papel de parede; o hook abaixo injeta a paleta
+  # Material You e o CSS do vidro no colors.css (que o GTK3 recarrega ao
+  # vivo quando o wallpaper muda).
+  environment.sessionVariables.GTK_THEME = "wildos-glass-dark";
 
   environment.systemPackages = [
     # Menus de contexto do Dolphin para manipular imagens (redimensionar,
@@ -128,6 +184,24 @@ in
         gtk3="$HOME/.config/gtk-3.0"
         gtk4="$HOME/.config/gtk-4.0"
         mkdir -p "$gtk3" "$gtk4"
+        rm -f "$gtk3/wildos-glass.css" "$gtk4/wildos-glass.css"
+        cp ${wildosGlass}/share/wildos-glass/gtk3.css "$gtk3/wildos-glass.css"
+        cp ${wildosGlass}/share/wildos-glass/gtk4.css "$gtk4/wildos-glass.css"
+        chmod 644 "$gtk3/wildos-glass.css" "$gtk4/wildos-glass.css"
+
+        # O tema GTK é escuro: usa a variante breeze-dark dos ícones (a
+        # "breeze" normal tem ícones escuros feitos para fundo claro, que
+        # somem no vidro escuro do Geany/Remmina etc.).
+        for dir in "$gtk3" "$gtk4"; do
+          settings="$dir/settings.ini"
+          if [ -f "$settings" ]; then
+            if grep -q '^gtk-icon-theme-name=' "$settings"; then
+              sed -i 's/^gtk-icon-theme-name=.*/gtk-icon-theme-name=breeze-dark/' "$settings"
+            else
+              printf '\ngtk-icon-theme-name=breeze-dark\n' >> "$settings"
+            fi
+          fi
+        done
 
         old_mtime3="$(stat -c %y "$gtk3/colors.css" 2>/dev/null || true)"
         old_mtime4="$(stat -c %y "$gtk4/colors.css" 2>/dev/null || true)"
@@ -214,6 +288,7 @@ in
           cat > "$dir/gtk.css" <<'EOF'
         @import 'colors.css';
         @import 'material-you.css';
+        @import 'wildos-glass.css';
         EOF
         done
 
@@ -231,11 +306,17 @@ in
           sleep 0.05
         done
 
-        block3="/* kde-material-you-gtk:start */
-        $defs"
+        glass3_css="$(cat ${wildosGlass}/share/wildos-glass/gtk3.css)"
+        glass4_css="$(cat ${wildosGlass}/share/wildos-glass/gtk4.css)"
 
-        block4="$block3
-        $root4"
+        block3="/* kde-material-you-gtk:start */
+        $defs
+        $glass3_css"
+
+        block4="/* kde-material-you-gtk:start */
+        $defs
+        $root4
+        $glass4_css"
 
         apply_colors_css() {
           local file="$1"
@@ -324,6 +405,8 @@ in
     pkgs.plasma-panel-colorizer
     pkgs.tokyonight-gtk-theme
     pkgs.adw-gtk3
+    wildosGlass
+    wildosDecoration
     pkgs.qt6Packages.qtstyleplugin-kvantum
     pkgs.kdePackages.filelight
     pkgs.haruna

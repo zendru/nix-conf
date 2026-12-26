@@ -1,0 +1,291 @@
+/* Wild OS Glass — camada GTK3 sobre adw-gtk3 + paleta Material You.
+   As cores vêm dos @define-color gerados em colors.css/material-you.css
+   (kde-material-you-colors + kde-material-you-gtk), então acompanham o
+   wallpaper. */
+
+window.background,
+window > .background,
+.background {
+  color: @window_fg_color;
+  background-color: alpha(@window_bg_color, 0.88);
+  background-image: radial-gradient(circle at 50% 38%, alpha(@accent_bg_color, 0.26), transparent 62%);
+  box-shadow: inset 0 0 0 1px alpha(@window_fg_color, 0.10);
+}
+
+decoration {
+  border-radius: 12px;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.45);
+}
+
+headerbar,
+.titlebar:not(headerbar) {
+  background-color: alpha(@window_bg_color, 0.94);
+  background-image: none;
+  color: @window_fg_color;
+  border-color: alpha(@window_fg_color, 0.10);
+  border-bottom: 1px solid alpha(@window_fg_color, 0.08);
+  box-shadow: inset 0 1px alpha(@window_fg_color, 0.05);
+  text-shadow: none;
+}
+
+headerbar:backdrop,
+.titlebar:not(headerbar):backdrop {
+  background-color: alpha(@window_bg_color, 0.90);
+  color: alpha(@window_fg_color, 0.62);
+}
+
+headerbar button,
+.titlebar button {
+  background-color: transparent;
+  background-image: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+headerbar button.titlebutton,
+.titlebar button.titlebutton {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  margin: 0 2px;
+  border-radius: 9999px;
+  background-color: alpha(@window_fg_color, 0.08);
+  border: 1px solid alpha(@window_fg_color, 0.06);
+  box-shadow: none;
+}
+
+headerbar button.titlebutton:hover,
+.titlebar button.titlebutton:hover {
+  background-color: alpha(@window_fg_color, 0.15);
+}
+
+headerbar button.titlebutton:active,
+.titlebar button.titlebutton:active {
+  background-color: alpha(@window_fg_color, 0.22);
+}
+
+headerbar button.titlebutton.close:hover,
+.titlebar button.titlebutton.close:hover {
+  background-color: #c42b1c;
+  background-image: none;
+  color: #ffffff;
+  border-color: transparent;
+  border-radius: 9999px;
+  background-clip: padding-box;
+}
+
+headerbar button.titlebutton.close:hover > image,
+.titlebar button.titlebutton.close:hover > image {
+  background-color: transparent;
+  color: #ffffff;
+}
+
+headerbar button:hover,
+.titlebar button:hover {
+  background-color: alpha(@headerbar_fg_color, 0.10);
+}
+
+headerbar button:active,
+headerbar button:checked,
+.titlebar button:active,
+.titlebar button:checked {
+  background-color: alpha(@accent_color, 0.22);
+}
+
+headerbar button.titlebutton:hover,
+.titlebar button.titlebutton:hover {
+  border-radius: 9999px;
+  background-clip: padding-box;
+}
+
+.sidebar,
+stacksidebar list,
+placessidebar list,
+.navigation-sidebar {
+  background-color: alpha(@secondary_sidebar_bg_color, 0.42);
+  color: @sidebar_fg_color;
+  border-color: alpha(@headerbar_fg_color, 0.08);
+}
+
+.sidebar row:selected,
+stacksidebar row:selected,
+placessidebar row:selected,
+.navigation-sidebar row:selected {
+  background-color: alpha(@accent_color, 0.22);
+  color: @window_fg_color;
+}
+
+.view,
+treeview.view,
+iconview {
+  background-color: alpha(@view_bg_color, 0.32);
+  color: @view_fg_color;
+}
+
+textview text {
+  background-color: alpha(@view_bg_color, 0.78);
+  color: @view_fg_color;
+}
+
+textview border {
+  background-color: transparent;
+}
+
+entry,
+spinbutton,
+combobox entry,
+searchentry {
+  background-color: alpha(@view_bg_color, 0.60);
+  background-image: none;
+  color: @view_fg_color;
+  border: 1px solid alpha(@view_fg_color, 0.14);
+  border-radius: 9px;
+  box-shadow: none;
+}
+
+entry:focus,
+spinbutton:focus,
+combobox entry:focus,
+searchentry:focus {
+  border-color: alpha(@accent_color, 0.95);
+  box-shadow: 0 0 0 2px alpha(@accent_color, 0.25);
+}
+
+entry:backdrop,
+spinbutton:backdrop {
+  border-color: alpha(@view_fg_color, 0.09);
+}
+
+button {
+  background-color: alpha(@card_bg_color, 0.56);
+  background-image: none;
+  color: @window_fg_color;
+  border: 1px solid alpha(@window_fg_color, 0.10);
+  border-radius: 8px;
+  box-shadow: none;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
+}
+
+button:hover {
+  background-color: alpha(@accent_color, 0.18);
+  border-color: alpha(@accent_color, 0.35);
+}
+
+button:active,
+button:checked {
+  background-color: alpha(@accent_bg_color, 0.38);
+  border-color: alpha(@accent_color, 0.50);
+}
+
+button.flat,
+button.sidebar-button,
+button.image-button {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+button.flat:hover,
+button.image-button:hover {
+  background-color: alpha(@window_fg_color, 0.08);
+}
+
+button.suggested-action,
+button.suggested-action:hover,
+button.suggested-action:active {
+  background-color: @accent_bg_color;
+  background-image: none;
+  color: @accent_fg_color;
+  border-color: transparent;
+  box-shadow: 0 2px 14px alpha(@accent_color, 0.30);
+}
+
+button.destructive-action {
+  background-color: @destructive_bg_color;
+  color: @destructive_fg_color;
+  border-color: transparent;
+}
+
+button:disabled {
+  background-color: alpha(@card_bg_color, 0.26);
+  color: @insensitive_fg_color;
+  border-color: alpha(@window_fg_color, 0.05);
+}
+
+popover.background,
+popover > .background,
+.popover {
+  background-color: alpha(@popover_bg_color, 0.97);
+  border: 1px solid alpha(@window_fg_color, 0.12);
+  border-radius: 12px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.50);
+}
+
+popover modelbutton:hover,
+popover menuitem:hover,
+menu menuitem:hover,
+modelbutton:hover {
+  background-color: alpha(@accent_color, 0.20);
+}
+
+menu,
+.menu {
+  background-color: alpha(@view_bg_color, 0.96);
+  border: 1px solid alpha(@window_fg_color, 0.12);
+  border-radius: 10px;
+}
+
+dialog,
+messagedialog,
+window.dialog {
+  background-color: alpha(@dialog_bg_color, 0.94);
+  background-image: radial-gradient(circle at 50% 25%, alpha(@accent_color, 0.14), transparent 60%);
+}
+
+card,
+.card {
+  background-color: alpha(@card_bg_color, 0.62);
+  border: 1px solid alpha(@window_fg_color, 0.08);
+}
+
+.search-bar,
+actionbar,
+toolbar,
+.toolbar {
+  background-color: alpha(@view_bg_color, 0.60);
+  color: @window_fg_color;
+}
+
+notebook > header,
+tabbar {
+  background-color: alpha(@view_bg_color, 0.56);
+  box-shadow: none;
+}
+
+notebook > header tab:checked {
+  background-color: alpha(@accent_color, 0.22);
+}
+
+scrollbar slider {
+  background-color: alpha(@window_fg_color, 0.28);
+  border-color: transparent;
+}
+
+scrollbar slider:hover {
+  background-color: alpha(@window_fg_color, 0.45);
+}
+
+scrollbar trough {
+  background-color: transparent;
+}
+
+tooltip,
+tooltip.background {
+  background-color: alpha(@view_bg_color, 0.96);
+  color: @view_fg_color;
+  border: 1px solid alpha(@window_fg_color, 0.12);
+}
+
+separator {
+  background-color: alpha(@window_fg_color, 0.10);
+}

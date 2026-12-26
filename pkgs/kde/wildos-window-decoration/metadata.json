@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Decoration",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Yuhw"
+            }
+        ],
+        "Description": "Dark translucent rounded decoration with circular window buttons",
+        "Id": "wildosglass",
+        "License": "GPL",
+        "Name": "Wild OS Glass"
+    }
+}
