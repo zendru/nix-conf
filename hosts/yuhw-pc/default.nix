@@ -308,6 +308,13 @@
 
     # Virtualização e containers
     winboat
+    # Cliente RemoteApp do Wild OS para abrir apps do Windows do WinBoat em
+    # janelas nativas do KDE (experimental; usa o Windows já instalado do
+    # WinBoat e lê porta/credenciais de ~/.winboat em tempo de execução).
+    (pkgs.callPackage ../../pkgs/winboat-rdp.nix {
+      wildos-rdp = pkgs.callPackage ../../pkgs/wildos-rdp.nix { };
+      winboat-picker = pkgs.callPackage ../../pkgs/winboat-picker.nix { };
+    })
 
     # Ferramentas USB
     ventoy

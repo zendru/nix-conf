@@ -1,0 +1,66 @@
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -27,6 +27,7 @@
+ #include "selftest.h"
+ #include "service.h"
+ #include "tray.h"
++#include "wayland.h"
+ #include "workareas.h"
+ 
+ #include <QCoreApplication>
+@@ -72,6 +73,9 @@
+     bool fromStdin = false;
+     // Signs in and leaves the session ready, disconnected, for the next app.
+     bool prepareSession = false;
++    // Standalone use (no Windows mode agent keeping the session ready):
++    // ends a few seconds after the last Windows window closes.
++    bool exitWhenIdle = false;
+     // The whole desktop in one window (desktopwindow.h).
+     bool desktop = false;
+     QList<QByteArray> freerdp;
+@@ -98,6 +102,8 @@
+             o.reconnecting = true;
+         } else if (a == "--prepare-session") {
+             o.prepareSession = true;
++        } else if (a == "--exit-when-idle") {
++            o.exitWhenIdle = true;
+         } else if (a == "--desktop") {
+             o.desktop = true;
+         } else {
+@@ -214,6 +220,11 @@
+     QGuiApplication::setDesktopFileName(QStringLiteral("wildos-winmode"));
+     QGuiApplication app(argc, argv);
+     QGuiApplication::setQuitOnLastWindowClosed(false);
++    // Build WaylandExtras before any window exists: first built inside a
++    // Wayland event dispatch (sendIcon on the first expose), its constructor's
++    // wl_display_roundtrip re-enters the dispatch and deadlocks on the static
++    // guard (seen with Qt 6.12 and a loading window with --icon).
++    WaylandExtras::instance();
+     loadTranslations(app);
+ 
+     Options options = parse(argc, argv);
+@@ -449,19 +460,21 @@
+         agentGone = true;
+     });
+     QTimer orphan;
+-    orphan.setInterval(5000);
++    orphan.setInterval(options.exitWhenIdle ? 1000 : 5000);
+     QObject::connect(&orphan, &QTimer::timeout, &app, [&] {
+         const qint64 idle = rail.idleMs();
+         if (quitting || options.prepareSession || idle < 0) {
+             return;
+         }
+-        const bool abandoned = agentGone && idle >= 30000;
++        const bool exitIdle = options.exitWhenIdle && idle >= 2000;
++        const bool abandoned = (agentGone && idle >= 30000) || exitIdle;
+         const bool neverStarted = !begun && !client.running() && idle >= 10 * 60 * 1000;
+         if (!abandoned && !neverStarted) {
+             return;
+         }
+         qInfo("wildos-rdp: nothing on screen for %lld s and %s; ending", idle / 1000,
+-              abandoned ? "the agent that started this has gone" : "no connection was ever asked for");
++              exitIdle ? "nothing is open any more"
++              : abandoned ? "the agent that started this has gone" : "no connection was ever asked for");
+         quitting = true;
+         if (client.running()) {
+             client.stop();
