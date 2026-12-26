@@ -14,8 +14,15 @@ Decoration {
     readonly property int titleHeight: 40
     readonly property int buttonSize: 28
     readonly property int cornerRadius: 10
-    readonly property color barColor: options.titleBarColor
-    readonly property color glassColor: Qt.rgba(barColor.r, barColor.g, barColor.b, decoration.client.active ? 0.94 : 0.90)
+    // options.borderColor é a cor de fundo das janelas no esquema do KDE
+    // (#221716 no MaterialYouDark), a mesma que o Dolphin/Breeze usa no
+    // conteúdo; titleBarColor do KWin é mais clara (e bem mais clara quando
+    // inativa), por isso a barra ficava diferente do resto da janela.
+    // Mantemos opaco aqui: a transparência de janelas específicas (ex.:
+    // Dolphin) vem da regra de opacidade do KWin, aplicada igualmente à
+    // decoração e ao cliente.
+    readonly property color barColor: options.borderColor
+    readonly property color glassColor: barColor
     readonly property color edgeColor: decoration.client.active ? Qt.rgba(1, 1, 1, 0.11) : Qt.rgba(1, 1, 1, 0.05)
 
     DecorationOptions {
