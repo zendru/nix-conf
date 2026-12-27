@@ -112,7 +112,8 @@ in
     # Menus de contexto do Dolphin para manipular imagens (redimensionar,
     # converter, metadados, wallpaper...).
     (pkgs.callPackage ../pkgs/kde/kde-service-menu-reimage.nix { })
-    # Menu "Convert to" no Dolphin: documentos (PDF/Office), imagens, vídeo e áudio.
+    # Menu "Convert to" no Dolphin: documentos (PDF/Office), vídeo e áudio;
+    # imagens ficam por conta do Reimage para não duplicar opções.
     (pkgs.callPackage ../pkgs/kde/dolphin-convert-to.nix { })
 
     (pkgs.writeShellApplication {

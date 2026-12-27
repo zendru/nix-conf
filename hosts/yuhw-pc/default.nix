@@ -83,6 +83,17 @@
           };
         };
       })
+      # Wild OS Glass: blur no KWin só na janela ativa (janelas inativas
+      # continuam apenas transparentes).
+      (final: prev: {
+        kdePackages = prev.kdePackages.overrideScope (
+          kself: ksuper: {
+            kwin = ksuper.kwin.overrideAttrs (old: {
+              patches = (old.patches or [ ]) ++ [ ../../pkgs/kde/kwin-active-blur.patch ];
+            });
+          }
+        );
+      })
     ];
     config = {
       allowUnfree = true;
@@ -311,9 +322,9 @@
     # Cliente RemoteApp do Wild OS para abrir apps do Windows do WinBoat em
     # janelas nativas do KDE (experimental; usa o Windows já instalado do
     # WinBoat e lê porta/credenciais de ~/.winboat em tempo de execução).
-    (pkgs.callPackage ../../pkgs/winboat-rdp.nix {
-      wildos-rdp = pkgs.callPackage ../../pkgs/wildos-rdp.nix { };
-      winboat-picker = pkgs.callPackage ../../pkgs/winboat-picker.nix { };
+    (pkgs.callPackage ../../pkgs/winboat/winboat-rdp.nix {
+      wildos-rdp = pkgs.callPackage ../../pkgs/wildos-rdp/wildos-rdp.nix { };
+      winboat-picker = pkgs.callPackage ../../pkgs/winboat/winboat-picker.nix { };
     })
 
     # Ferramentas USB

@@ -1,14 +1,15 @@
 /* Wild OS Glass — camada GTK3 sobre adw-gtk3 + paleta Material You.
    As cores vêm dos @define-color gerados em colors.css/material-you.css
    (kde-material-you-colors + kde-material-you-gtk), então acompanham o
-   wallpaper. */
+   wallpaper. As superfícies são opacas; a transparência uniforme (mesma do
+   Dolphin) vem da regra global de opacidade do KWin. */
 
 window.background,
 window > .background,
 .background {
   color: @window_fg_color;
-  background-color: alpha(@window_bg_color, 0.88);
-  background-image: radial-gradient(circle at 50% 38%, alpha(@accent_bg_color, 0.26), transparent 62%);
+  background-color: @window_bg_color;
+  background-image: none;
   box-shadow: inset 0 0 0 1px alpha(@window_fg_color, 0.10);
 }
 
@@ -19,7 +20,7 @@ decoration {
 
 headerbar,
 .titlebar:not(headerbar) {
-  background-color: alpha(@window_bg_color, 0.94);
+  background-color: @window_bg_color;
   background-image: none;
   color: @window_fg_color;
   border-color: alpha(@window_fg_color, 0.10);
@@ -30,7 +31,7 @@ headerbar,
 
 headerbar:backdrop,
 .titlebar:not(headerbar):backdrop {
-  background-color: alpha(@window_bg_color, 0.90);
+  background-color: @window_bg_color;
   color: alpha(@window_fg_color, 0.62);
 }
 
@@ -102,7 +103,7 @@ headerbar button.titlebutton:hover,
 stacksidebar list,
 placessidebar list,
 .navigation-sidebar {
-  background-color: alpha(@secondary_sidebar_bg_color, 0.42);
+  background-color: @secondary_sidebar_bg_color;
   color: @sidebar_fg_color;
   border-color: alpha(@headerbar_fg_color, 0.08);
 }
@@ -118,12 +119,12 @@ placessidebar row:selected,
 .view,
 treeview.view,
 iconview {
-  background-color: alpha(@view_bg_color, 0.32);
+  background-color: @view_bg_color;
   color: @view_fg_color;
 }
 
 textview text {
-  background-color: alpha(@view_bg_color, 0.78);
+  background-color: @view_bg_color;
   color: @view_fg_color;
 }
 
@@ -135,7 +136,7 @@ entry,
 spinbutton,
 combobox entry,
 searchentry {
-  background-color: alpha(@view_bg_color, 0.60);
+  background-color: @view_bg_color;
   background-image: none;
   color: @view_fg_color;
   border: 1px solid alpha(@view_fg_color, 0.14);
@@ -157,7 +158,7 @@ spinbutton:backdrop {
 }
 
 button {
-  background-color: alpha(@card_bg_color, 0.56);
+  background-color: @card_bg_color;
   background-image: none;
   color: @window_fg_color;
   border: 1px solid alpha(@window_fg_color, 0.10);
@@ -215,7 +216,7 @@ button:disabled {
 popover.background,
 popover > .background,
 .popover {
-  background-color: alpha(@popover_bg_color, 0.97);
+  background-color: @popover_bg_color;
   border: 1px solid alpha(@window_fg_color, 0.12);
   border-radius: 12px;
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.50);
@@ -230,7 +231,7 @@ modelbutton:hover {
 
 menu,
 .menu {
-  background-color: alpha(@view_bg_color, 0.96);
+  background-color: @view_bg_color;
   border: 1px solid alpha(@window_fg_color, 0.12);
   border-radius: 10px;
 }
@@ -238,13 +239,13 @@ menu,
 dialog,
 messagedialog,
 window.dialog {
-  background-color: alpha(@dialog_bg_color, 0.94);
-  background-image: radial-gradient(circle at 50% 25%, alpha(@accent_color, 0.14), transparent 60%);
+  background-color: @dialog_bg_color;
+  background-image: none;
 }
 
 card,
 .card {
-  background-color: alpha(@card_bg_color, 0.62);
+  background-color: @card_bg_color;
   border: 1px solid alpha(@window_fg_color, 0.08);
 }
 
@@ -252,13 +253,13 @@ card,
 actionbar,
 toolbar,
 .toolbar {
-  background-color: alpha(@view_bg_color, 0.60);
+  background-color: @view_bg_color;
   color: @window_fg_color;
 }
 
 notebook > header,
 tabbar {
-  background-color: alpha(@view_bg_color, 0.56);
+  background-color: @view_bg_color;
   box-shadow: none;
 }
 
@@ -281,7 +282,7 @@ scrollbar trough {
 
 tooltip,
 tooltip.background {
-  background-color: alpha(@view_bg_color, 0.96);
+  background-color: @view_bg_color;
   color: @view_fg_color;
   border: 1px solid alpha(@window_fg_color, 0.12);
 }

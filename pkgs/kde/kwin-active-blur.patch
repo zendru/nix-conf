@@ -1,0 +1,50 @@
+--- a/src/plugins/blur/blur.cpp
++++ b/src/plugins/blur/blur.cpp
+@@ -167,6 +167,10 @@
+ 
+     connect(effects, &EffectsHandler::windowAdded, this, &BlurEffect::slotWindowAdded);
+     connect(effects, &EffectsHandler::windowDeleted, this, &BlurEffect::slotWindowDeleted);
++    // Wild OS Glass: ativação muda qual janela recebe blur; repinta a tela.
++    connect(effects, &EffectsHandler::windowActivated, this, [this](EffectWindow *) {
++        effects->addRepaintFull();
++    });
+     connect(effects, &EffectsHandler::viewRemoved, this, &BlurEffect::slotViewRemoved);
+ #if KWIN_BUILD_X11
+     connect(effects, &EffectsHandler::propertyNotify, this, &BlurEffect::slotPropertyNotify);
+@@ -311,7 +315,10 @@
+         frame = decorationBlurRegion(w);
+     }
+ 
+-    if (content.has_value() || frame.has_value()) {
++    // Wild OS Glass: cria item de blur também para janelas normais que não
++    // pedem blur via protocolo, para que a janela ativa possa ser desfocada.
++    const bool activeBlurCandidate = w->isNormalWindow() && !w->isFullScreen();
++    if (content.has_value() || frame.has_value() || activeBlurCandidate) {
+         BlurEffectData &data = m_windows[w];
+         data.content = content;
+         data.frame = frame;
+@@ -319,7 +326,10 @@
+             data.blurItem = std::make_unique<BackgroundEffectItem>(w->windowItem());
+         }
+         data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);
+-        data.blurItem->setEffectBoundingRect(blurRegion(w).boundingRect());
++        const RectF boundingRect = activeBlurCandidate
++            ? RectF(0, 0, w->width(), w->height())
++            : blurRegion(w).boundingRect();
++        data.blurItem->setEffectBoundingRect(boundingRect);
+     } else {
+         if (auto it = m_windows.find(w); it != m_windows.end()) {
+             effects->makeOpenGLContextCurrent();
+@@ -452,6 +462,12 @@
+ 
+ RegionF BlurEffect::blurRegion(EffectWindow *w) const
+ {
++    // Wild OS Glass: blur na janela ativa inteira, mesmo quando o cliente não
++    // pede blur. Janelas inativas ficam só transparentes, sem blur.
++    if (effects->activeWindow() == w && w->isNormalWindow() && !w->isFullScreen()) {
++        return RegionF(RectF(0, 0, w->width(), w->height()));
++    }
++
+     RegionF region;
+ 
+     if (auto it = m_windows.find(w); it != m_windows.end()) {

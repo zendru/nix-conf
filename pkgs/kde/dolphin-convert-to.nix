@@ -112,6 +112,22 @@ stdenv.mkDerivation {
         substituteInPlace "$out/share/kio/servicemenus"/*.desktop \
           --replace-fail '@BIN@' "$out/bin/dolphin-convert-to"
 
+        # No Dolphin, o Reimage já cuida das conversões de fotos/imagens.
+        # O "Convert to" fica apenas para documentos/PDF (e vídeo/áudio), para
+        # não aparecerem duas opções fazendo a mesma coisa nas fotos.
+        rm -f "$out/share/kio/servicemenus/dolphin-convert-to-webp.desktop" \
+          "$out/share/kio/servicemenus/dolphin-convert-to-ico.desktop" \
+          "$out/share/kio/servicemenus/dolphin-convert-to-pdf-merge.desktop"
+
+        substituteInPlace "$out/share/kio/servicemenus/dolphin-convert-to-pdf.desktop" \
+          --replace-fail 'MimeType=application/msword;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;application/rtf;text/rtf;application/vnd.ms-excel;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.oasis.opendocument.spreadsheet;text/csv;application/vnd.ms-powerpoint;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.oasis.opendocument.presentation;image/png;image/jpeg;image/webp;image/bmp;image/tiff;image/gif;image/jxl;image/svg+xml;image/vnd.microsoft.icon;image/x-icon;' \
+          'MimeType=application/msword;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;application/rtf;text/rtf;application/vnd.ms-excel;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.oasis.opendocument.spreadsheet;text/csv;application/vnd.ms-powerpoint;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.oasis.opendocument.presentation;'
+
+        substituteInPlace "$out/share/kio/servicemenus/dolphin-convert-to-jpg.desktop" \
+          "$out/share/kio/servicemenus/dolphin-convert-to-png.desktop" \
+          --replace-fail 'MimeType=application/pdf;image/png;image/jpeg;image/webp;image/bmp;image/tiff;image/gif;image/jxl;image/svg+xml;image/vnd.microsoft.icon;image/x-icon;' \
+          'MimeType=application/pdf;'
+
         wrapProgram "$out/bin/dolphin-convert-to" \
           --prefix PATH : ${
             lib.makeBinPath [
