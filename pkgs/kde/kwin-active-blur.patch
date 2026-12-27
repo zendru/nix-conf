@@ -41,10 +41,89 @@
  {
 +    // Wild OS Glass: blur na janela ativa inteira, mesmo quando o cliente não
 +    // pede blur. Janelas inativas ficam só transparentes, sem blur.
-+    if (effects->activeWindow() == w && w->isNormalWindow() && !w->isFullScreen()) {
++    if (effects->activeWindow() == w && w->isNormalWindow() && !w->isFullScreen() && w->opacity() < 1.0) {
 +        return RegionF(RectF(0, 0, w->width(), w->height()));
 +    }
 +
      RegionF region;
  
      if (auto it = m_windows.find(w); it != m_windows.end()) {
+--- a/src/window.cpp
++++ b/src/window.cpp
+@@ -51,6 +51,26 @@
+ namespace KWin
+ {
+ 
++// Wild OS Glass: janelas em tela cheia, maximizadas ou cobrindo a tela inteira
++// (tela cheia em janela / borderless) ficam 100% opacas, sem vidro.
++static bool isOpaqueGlassWindow(const Window *window)
++{
++    if (window->isFullScreen() || window->maximizeMode() == MaximizeFull) {
++        return true;
++    }
++    const LogicalOutput *output = window->output();
++    if (!output) {
++        return false;
++    }
++    const RectF screen = output->geometryF();
++    const RectF frame = window->frameGeometry();
++    constexpr qreal tolerance = 1.0;
++    return qAbs(frame.x() - screen.x()) <= tolerance
++        && qAbs(frame.y() - screen.y()) <= tolerance
++        && qAbs(frame.width() - screen.width()) <= tolerance
++        && qAbs(frame.height() - screen.height()) <= tolerance;
++}
++
+ QHash<QString, std::weak_ptr<Decoration::DecorationPalette>> Window::s_palettes;
+ std::shared_ptr<Decoration::DecorationPalette> Window::s_defaultPalette;
+ 
+@@ -81,6 +101,23 @@
+         m_keyboardGeometryRestore = RectF();
+     });
+ 
++    // Wild OS Glass: recalcula a opacidade quando o estado tela cheia/janela
++    // maximizada/geometria muda, para manter essas janelas 100% opacas.
++    const auto updateGlassOpacity = [this]() {
++        if (isOpaqueGlassWindow(this)) {
++            setOpacity(1.0);
++        } else if (isActive()) {
++            setOpacity(rules()->checkOpacityActive(opacity()));
++        } else {
++            setOpacity(rules()->checkOpacityInactive(opacity()));
++        }
++    };
++    connect(this, &Window::fullScreenChanged, this, updateGlassOpacity);
++    connect(this, &Window::maximizedChanged, this, updateGlassOpacity);
++    connect(this, &Window::frameGeometryChanged, this, [updateGlassOpacity](const RectF &) {
++        updateGlassOpacity();
++    });
++
+     // replace on-screen-display on size changes
+     connect(this, &Window::frameGeometryChanged, this, [this](const RectF &old) {
+         if (isOnScreenDisplay() && !frameGeometry().isEmpty() && old.size() != frameGeometry().size() && isPlaceable()) {
+@@ -478,7 +515,11 @@
+     }
+     m_active = act;
+ 
+-    setOpacity(m_active ? rules()->checkOpacityActive(opacity()) : rules()->checkOpacityInactive(opacity()));
++    if (isOpaqueGlassWindow(this)) {
++        setOpacity(1.0);
++    } else {
++        setOpacity(m_active ? rules()->checkOpacityActive(opacity()) : rules()->checkOpacityInactive(opacity()));
++    }
+ 
+     if (!m_active) {
+         cancelAutoRaise();
+@@ -4355,10 +4396,10 @@
+     setShortcut(rules()->checkShortcut(shortcut().toString()));
+     // see also X11Window::setActive()
+     if (isActive()) {
+-        setOpacity(rules()->checkOpacityActive(opacity()));
++        setOpacity(isOpaqueGlassWindow(this) ? 1.0 : rules()->checkOpacityActive(opacity()));
+         workspace()->disableGlobalShortcutsForClient(rules()->checkDisableGlobalShortcuts(false));
+     } else {
+-        setOpacity(rules()->checkOpacityInactive(opacity()));
++        setOpacity(isOpaqueGlassWindow(this) ? 1.0 : rules()->checkOpacityInactive(opacity()));
+     }
+     setDesktopFileName(rules()->checkDesktopFile(desktopFileName()));
+     setExcludeFromCapture(rules()->checkExcludeFromCapture(excludeFromCapture()));
