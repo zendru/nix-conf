@@ -15,6 +15,7 @@
     ../../modules/gaming
     ../../modules/apps/nix-updater.nix
     ../../modules/apps/nix-package-browser.nix
+    ../../modules/apps/gpu-launcher.nix
     inputs.nix-cachyos-eac.nixosModules.default
   ];
 

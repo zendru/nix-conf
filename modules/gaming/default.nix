@@ -309,7 +309,8 @@ in
     openFirewall = true;
     settings = {
       encoder = "vaapi";
-      adapter_name = "/dev/dri/renderD128";
+      # RX 7600 (0000:0a:00.0); by-path é estável mesmo se renderD* mudar.
+      adapter_name = "/dev/dri/by-path/pci-0000:0a:00.0-render";
     };
   };
 

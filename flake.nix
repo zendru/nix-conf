@@ -48,6 +48,7 @@
           };
           nix-updater-tray = p.callPackage ./pkgs/nix-updater/nix-updater-tray.nix { };
           nix-package-browser = p.callPackage ./pkgs/nix-package-browser/nix-package-browser.nix { };
+          gpu-launcher = p.callPackage ./pkgs/gpu-launcher/gpu-launcher.nix { };
         };
 
       nixosConfigurations.yuhw-pc = nixpkgs.lib.nixosSystem {

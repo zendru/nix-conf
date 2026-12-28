@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Launcher de GPU
+Name[en]=GPU Launcher
+Comment=Abra qualquer aplicativo escolhendo a RX 5500 XT ou a RX 7600
+Exec=gpu-launcher
+Icon=gpu-launcher
+Terminal=false
+Categories=Utility;System;
+Keywords=gpu;launcher;rx5500;rx7600;video;
+StartupWMClass=gpu-launcher
