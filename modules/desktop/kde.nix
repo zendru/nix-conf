@@ -102,11 +102,21 @@ in
     GTK_THEME = "wildos-glass-dark";
     # Ordem das GPUs para o KWin: a primeira vira a GPU primária do
     # compositor. O KWin usa ':' como separador, então não dá para usar os
-    # symlinks by-path (que têm ':' no nome). No boot normal card2 = RX 7600
-    # e card1 = RX 5500 XT; no boot windows-vfio só existe a RX 7600 (card1),
-    # e o card2 inexistente é simplesmente ignorado pelo KWin.
-    KWIN_DRM_DEVICES = "/dev/dri/card2:/dev/dri/card1";
+    # symlinks by-path (que têm ':' no nome). Criamos symlinks estáveis sem
+    # ':' via udev (rx7600/rx5500); no boot windows-vfio só o da RX 7600
+    # existe e o caminho ausente da RX 5500 XT é ignorado pelo KWin.
+    KWIN_DRM_DEVICES = "/dev/dri/rx7600:/dev/dri/rx5500";
   };
+
+  # Symlinks estáveis para as GPUs (o KWIN_DRM_DEVICES não aceita ':' nos
+  # caminhos, então não dá para usar /dev/dri/by-path). Casam pelo ID PCI:
+  # RX 7600 (1002:7480, slot 0a:00.0) e RX 5500 XT (1002:7340, slot 07:00.0).
+  # No boot windows-vfio a RX 5500 XT está presa ao vfio-pci e só o symlink
+  # da RX 7600 é criado.
+  services.udev.extraRules = ''
+    SUBSYSTEM=="drm", KERNEL=="card*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7480", SYMLINK+="dri/rx7600"
+    SUBSYSTEM=="drm", KERNEL=="card*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7340", SYMLINK+="dri/rx5500"
+  '';
 
   environment.systemPackages = [
     # Menus de contexto do Dolphin para manipular imagens (redimensionar,

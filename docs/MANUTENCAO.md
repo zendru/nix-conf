@@ -89,14 +89,23 @@ pkgs/nix-package-browser/    # buscador Qt de pacotes (nixpkgs/chaotic/flakes)
 
 ### GPU primária do KWin
 
-- `modules/desktop/kde.nix` define `KWIN_DRM_DEVICES=/dev/dri/card2:/dev/dri/card1`:
-  no boot normal `card2` é a RX 7600 (primeira/primária) e `card1` é a RX 5500 XT
-  (secundária). No boot `windows-vfio` só existe a RX 7600 como `card1`; o
-  `card2` inexistente é ignorado pelo KWin.
+- `modules/desktop/kde.nix` define `KWIN_DRM_DEVICES=/dev/dri/rx7600:/dev/dri/rx5500`:
+  a RX 7600 (primeira/primária) e a RX 5500 XT (secundária) são encontradas por
+  symlinks estáveis criados via udev pelo ID PCI (`1002:7480` e `1002:7340`),
+  independentes do número `cardN`/`renderD*`.
 - Não usar `by-path/pci-0000:0a:00.0-card` aqui: o KWin separa a lista por `:`
   e quebra os caminhos (foi o que deixou o greeter do SDDM sem saída/tela preta).
-- Sem isso o KWin pegava a `card1` (RX 5500 XT) como compositora, mesmo com a
+- Também não confiar em `/dev/dri/card2:/dev/dri/card1`: a numeração muda
+  conforme o boot. No boot normal a RX 7600 é `card2`; no `windows-vfio` (onde
+  a RX 5500 XT fica no `vfio-pci`) a RX 7600 é `card0`. Com os symlinks udev o
+  KWin acha a RX 7600 nos dois casos; no `windows-vfio` o symlink `rx5500`
+  simplesmente não existe e é ignorado.
+- Sem isso o KWin pegava a RX 5500 XT (`card1`) como compositora, mesmo com a
   tela principal na RX 7600.
+- Depois de mudar a regra udev, conferir os links:
+  ```bash
+  ls -l /dev/dri/rx7600 /dev/dri/rx5500
+  ```
 - Para conferir depois do login/reboot:
   ```bash
   qdbus org.kde.KWin /KWin supportInformation | grep 'OpenGL renderer'

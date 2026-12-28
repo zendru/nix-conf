@@ -287,6 +287,7 @@
     nixfmt
     distrobox
     distroshelf
+    mission-center
 
     # Desktop / apps
     google-chrome
