@@ -87,6 +87,24 @@ pkgs/nix-package-browser/    # buscador Qt de pacotes (nixpkgs/chaotic/flakes)
   `hosts/yuhw-pc/default.nix` (ou desative `blurEnabled=false` em
   `~/.config/kwinrc`). O KWin volta ao pacote padrão do nixpkgs.
 
+### GPU primária do KWin
+
+- `modules/desktop/kde.nix` define `KWIN_DRM_DEVICES=/dev/dri/card2:/dev/dri/card1`:
+  no boot normal `card2` é a RX 7600 (primeira/primária) e `card1` é a RX 5500 XT
+  (secundária). No boot `windows-vfio` só existe a RX 7600 como `card1`; o
+  `card2` inexistente é ignorado pelo KWin.
+- Não usar `by-path/pci-0000:0a:00.0-card` aqui: o KWin separa a lista por `:`
+  e quebra os caminhos (foi o que deixou o greeter do SDDM sem saída/tela preta).
+- Sem isso o KWin pegava a `card1` (RX 5500 XT) como compositora, mesmo com a
+  tela principal na RX 7600.
+- Para conferir depois do login/reboot:
+  ```bash
+  qdbus org.kde.KWin /KWin supportInformation | grep 'OpenGL renderer'
+  ```
+  Deve mostrar `AMD Radeon RX 7600`.
+- Para mudar a ordem no futuro, altere o `KWIN_DRM_DEVICES` (primeiro caminho
+  = GPU primária); não precisa trocar cabos HDMI.
+
 ### Overlays do nixpkgs em `hosts/yuhw-pc/default.nix`
 
 - `desktop-entry-lib`: corrige `TryExec` para AppImages (Gear Lever).

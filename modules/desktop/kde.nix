@@ -98,7 +98,15 @@ in
   # recolore tudo conforme o papel de parede; o hook abaixo injeta a paleta
   # Material You e o CSS do vidro no colors.css (que o GTK3 recarrega ao
   # vivo quando o wallpaper muda).
-  environment.sessionVariables.GTK_THEME = "wildos-glass-dark";
+  environment.sessionVariables = {
+    GTK_THEME = "wildos-glass-dark";
+    # Ordem das GPUs para o KWin: a primeira vira a GPU primária do
+    # compositor. O KWin usa ':' como separador, então não dá para usar os
+    # symlinks by-path (que têm ':' no nome). No boot normal card2 = RX 7600
+    # e card1 = RX 5500 XT; no boot windows-vfio só existe a RX 7600 (card1),
+    # e o card2 inexistente é simplesmente ignorado pelo KWin.
+    KWIN_DRM_DEVICES = "/dev/dri/card2:/dev/dri/card1";
+  };
 
   environment.systemPackages = [
     # Menus de contexto do Dolphin para manipular imagens (redimensionar,
