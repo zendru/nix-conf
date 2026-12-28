@@ -1,0 +1,52 @@
+{
+  lib,
+  stdenv,
+  pkg-config,
+  qt6,
+  python3,
+}:
+
+stdenv.mkDerivation {
+  pname = "nix-package-browser";
+  version = "1.0.0";
+
+  dontUnpack = true;
+
+  nativeBuildInputs = [
+    pkg-config
+    qt6.wrapQtAppsHook
+  ];
+  buildInputs = [
+    qt6.qtbase
+    qt6.qtwayland
+  ];
+
+  buildPhase = ''
+    runHook preBuild
+    $CXX -std=c++20 -O2 -fPIC \
+      -DNIX_CONF_DIR='"/home/Yuhw/nix-conf"' \
+      -DNIX_PACKAGE_BROWSER_INDEXER="\"$out/libexec/nix-package-browser-index\"" \
+      $(pkg-config --cflags Qt6Widgets) \
+      ${./nix-package-browser.cpp} -o nix-package-browser \
+      $(pkg-config --libs Qt6Widgets)
+    runHook postBuild
+  '';
+
+  installPhase = ''
+    runHook preInstall
+    install -Dm755 nix-package-browser "$out/bin/nix-package-browser"
+    install -Dm755 ${./nix-package-browser-index.py} "$out/libexec/nix-package-browser-index"
+    substituteInPlace "$out/libexec/nix-package-browser-index" \
+      --replace-fail '#!/usr/bin/env python3' "#!${python3}/bin/python3"
+    install -Dm644 ${./nix-package-browser.desktop} "$out/share/applications/nix-package-browser.desktop"
+    install -Dm644 ${./nix-package-browser.svg} "$out/share/icons/hicolor/scalable/apps/nix-package-browser.svg"
+    runHook postInstall
+  '';
+
+  meta = {
+    description = "Search nixpkgs, chaotic and flake packages with copyable install commands";
+    license = lib.licenses.gpl3Plus;
+    platforms = lib.platforms.linux;
+    mainProgram = "nix-package-browser";
+  };
+}

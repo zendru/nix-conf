@@ -199,7 +199,7 @@ in
 {
   # Single-kernel Easy Anti-Cheat (Linux v2) using CachyOS pre-signed kernel + bootloader
   boot = {
-    kernelPackages = cachyos.linuxPackages-cachyos-eac;
+    kernelPackages = cachyos.linuxPackages-cachyos-eac-v3;
     kernelParams = [
       "lockdown=integrity"
       "iommu.passthrough=0"

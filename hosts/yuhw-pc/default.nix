@@ -9,9 +9,12 @@
 {
   imports = [
     ./hardware-configuration.nix
-    ../../modules/eac.nix
-    ../../modules/gaming.nix
-    ../../modules/kde.nix
+    ../../modules/boot/eac.nix
+    ../../modules/boot/vfio.nix
+    ../../modules/desktop/kde.nix
+    ../../modules/gaming
+    ../../modules/apps/nix-updater.nix
+    ../../modules/apps/nix-package-browser.nix
     inputs.nix-cachyos-eac.nixosModules.default
   ];
 
@@ -286,7 +289,6 @@
     distroshelf
 
     # Desktop / apps
-    firefox
     google-chrome
     vscode
     opencode
@@ -318,7 +320,8 @@
     trash-cli
 
     # Virtualização e containers
-    winboat
+    # WinBoat do nixpkgs com patch local no passthrough USB e no parser QMP.
+    (pkgs.callPackage ../../pkgs/winboat/winboat.nix { })
     # Cliente RemoteApp do Wild OS para abrir apps do Windows do WinBoat em
     # janelas nativas do KDE (experimental; usa o Windows já instalado do
     # WinBoat e lê porta/credenciais de ~/.winboat em tempo de execução).

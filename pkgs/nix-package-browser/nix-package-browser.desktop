@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Pacotes Nix
+Comment=Pesquisar pacotes do nixpkgs, chaotic e flakes com comandos prontos
+Exec=nix-package-browser
+Icon=nix-package-browser
+Terminal=false
+Categories=Utility;System;

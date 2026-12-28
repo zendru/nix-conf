@@ -1,0 +1,261 @@
+--- a/src/renderer/lib/qmp.ts
++++ b/src/renderer/lib/qmp.ts
+@@ -2,7 +2,6 @@
+ import { createLogger } from "../utils/log";
+ const path: typeof import("path") = require("node:path");
+ import { type Socket } from "net";
+-import { assert } from "@vueuse/core";
+ const { createConnection }: typeof import("net") = require("node:net");
+ 
+ const logger = createLogger(path.join(WINBOAT_DIR, "qmp.log"));
+@@ -109,15 +108,60 @@
+                       : never
+ >;
+ 
++type QMPPendingRequest = {
++    resolve: (value: any) => void;
++    reject: (reason?: any) => void;
++};
++
+ export class QMPManager {
+     private static readonly IS_ALIVE_TIMEOUT = 2000;
+     qmpSocket: Socket;
++    private buffer = "";
++    private pending: QMPPendingRequest[] = [];
+ 
+     /**
+      * Please use {@link QMPManager.createConnection} instead.
+      */
+     constructor(socket: Socket) {
+         this.qmpSocket = socket;
++        this.qmpSocket.on("data", data => this.#processData(data));
++        this.qmpSocket.on("close", () => this.#rejectPending(new Error("QMP connection closed")));
++        this.qmpSocket.on("error", err => {
++            logger.error(err);
++            this.#rejectPending(err);
++        });
++    }
++
++    #rejectPending(error: Error) {
++        while (this.pending.length > 0) {
++            this.pending.shift()!.reject(error);
++        }
++    }
++
++    #processData(data: Buffer) {
++        // QMP responde em JSON delimitado por '\n'; um chunk TCP pode conter
++        // só parte de uma resposta ou várias respostas juntas.
++        this.buffer += data.toString();
++        let newlineIndex: number;
++        while ((newlineIndex = this.buffer.indexOf("\n")) >= 0) {
++            const line = this.buffer.slice(0, newlineIndex).trim();
++            this.buffer = this.buffer.slice(newlineIndex + 1);
++            if (!line) continue;
++
++            let response: any;
++            try {
++                response = JSON.parse(line);
++            } catch (e) {
++                logger.error(e);
++                logger.error(`QMP request 'data.toString()': ${line}`);
++                this.#rejectPending(e instanceof Error ? e : new Error(String(e)));
++                continue;
++            }
++            if ("event" in response) continue; // In case we get notified of an event (for example NETDEV_STREAM_CONNECTED), we ignore it
++
++            const request = this.pending.shift();
++            if (request) request.resolve(response);
++        }
+     }
+ 
+     /**
+@@ -132,23 +176,34 @@
+     static async createConnection(host: string, port: number): Promise<QMPManager> {
+         return new Promise((resolve, reject) => {
+             const socket = createConnection({ host, port }, () => {
+-                socket.once("error", reject);
+-                socket.once("data", data => {
++                let buffer = "";
++                const onData = (data: Buffer) => {
++                    buffer += data.toString();
++                    const newlineIndex = buffer.indexOf("\n");
++                    if (newlineIndex < 0) return;
++
++                    const line = buffer.slice(0, newlineIndex).trim();
++                    const rest = buffer.slice(newlineIndex + 1);
++                    socket.off("data", onData);
++
+                     try {
+-                        const response = JSON.parse(data.toString());
+-
++                        const response = JSON.parse(line);
+                         if ("QMP" in response) {
+-                            return resolve(new QMPManager(socket));
++                            const manager = new QMPManager(socket);
++                            if (rest.trim()) manager.#processData(Buffer.from(rest));
++                            return resolve(manager);
+                         }
+ 
+-                        reject(new Error(`Invalid QMP response: ${data.toString()}`));
++                        reject(new Error(`Invalid QMP response: ${line}`));
+                     } catch (e) {
+                         logger.error(e);
+-                        logger.error(`QMP request 'data.toString()': ${data.toString()}`);
++                        logger.error(`QMP request 'data.toString()': ${line}`);
+                         reject(e);
+                     }
+-                });
++                };
++                socket.on("data", onData);
+             });
++            socket.once("error", reject);
+         });
+     }
+ 
+@@ -175,30 +230,19 @@
+         };
+ 
+         return new Promise<QMPResponse<C>>((resolve, reject) => {
++            if (this.qmpSocket.destroyed || !this.qmpSocket.writable) {
++                return reject(new Error("QMP connection is closed"));
++            }
++
++            const request: QMPPendingRequest = { resolve, reject };
++            this.pending.push(request);
+             this.qmpSocket.write(JSON.stringify(message), err => {
+                 if (err) {
++                    const index = this.pending.indexOf(request);
++                    if (index >= 0) this.pending.splice(index, 1);
+                     logger.error(err);
+                     reject(err);
+                 }
+-
+-                // This callback processes data received from the QMP socket
+-                const receiveData = (data: Buffer) => {
+-                    try {
+-                        const parsedData = JSON.parse(data.toString());
+-                        if ("event" in parsedData) return; // In case we get notified of an event (for exampe NETDEV_STREAM_CONNECTED), we ignore it
+-
+-                        // We remove our callback from the data event when we get the response
+-                        this.qmpSocket.off("data", receiveData);
+-                        resolve(JSON.parse(data.toString()));
+-                    } catch (e) {
+-                        logger.error(e);
+-                        logger.error(`QMP request 'data.toString()': ${data.toString()}`);
+-                        reject(e);
+-                    }
+-                };
+-
+-                // We can't do 'qmpSocket.once', since we may get an event notice inbetween sending the command and receiving the response.
+-                this.qmpSocket.on("data", receiveData);
+             });
+         });
+     }
+@@ -222,16 +266,13 @@
+ 
+             this.executeCommand("query-status")
+                 .then(response => {
+-                    assert("return" in response);
+                     clearTimeout(tm);
+-                    resolve(true);
++                    resolve("return" in response);
+                 })
+                 .catch(e => {
++                    clearTimeout(tm);
+                     logger.error(`There was an error querying status of QMP connection`);
+                     logger.error(e);
+-                })
+-                .finally(() => {
+-                    clearTimeout(tm);
+                     resolve(false);
+                 });
+         });
+--- a/src/renderer/lib/usbmanager.ts
++++ b/src/renderer/lib/usbmanager.ts
+@@ -2,7 +2,6 @@
+ import { type Ref, ref, watch } from "vue";
+ import { logger, Winboat } from "./winboat";
+ import { WinboatConfig } from "./config";
+-import { assert } from "@vueuse/core";
+ 
+ const { usb, getDeviceList }: typeof import("usb") = require("usb");
+ const fs: typeof import("node:fs") = require("node:fs");
+@@ -364,10 +363,13 @@
+             response = await this.#winboat.qmpMgr!.executeCommand("human-monitor-command", {
+                 "command-line": "info qtree",
+             });
+-            assert("result" in response);
+-
+-            // @ts-ignore property "result" already exists due to assert
+-            return response.return.includes(`usb-host, id "${vendorId}:${productId}"`);
++            if (!response || !("return" in response)) {
++                logger.error(`There was an error checking whether USB device '${vendorId}:${productId}' exists`);
++                logger.error(`QMP response: ${JSON.stringify(response)}`);
++                return false;
++            }
++
++            return response.return.includes(`usb-host, id "${usbDeviceId(vendorId, productId)}"`);
+         } catch (e) {
+             logger.error(`There was an error checking whether USB device '${vendorId}:${productId}' exists`);
+             logger.error(e);
+@@ -392,17 +394,25 @@
+         try {
+             response = await this.#winboat.qmpMgr!.executeCommand("device_add", {
+                 driver: "usb-host",
+-                id: `${vendorid}:${productid}`, // TODO: get rid of this when we support multiple devices of the same kind
++                // QEMU exige um identificador válido: começa com letra e só
++                // usa letras, números, '-', '.' e '_'. O formato antigo
++                // "vid:pid" era rejeitado pelo QEMU e o erro era ignorado.
++                id: usbDeviceId(vendorid, productid),
+                 vendorid,
+                 productid,
+                 hostdevice: deviceBusPath,
+             });
+ 
+-            assert("result" in response);
++            if (!response || !("return" in response)) {
++                logger.error(`There was an error adding USB device '${vendorid}:${productid}'`);
++                logger.error(`QMP response: ${JSON.stringify(response)}`);
++                return;
++            }
+         } catch (e) {
+             logger.error(`There was an error adding USB device '${vendorid}:${productid}'`);
+             logger.error(e);
+             logger.error(`QMP response: ${JSON.stringify(response)}`);
++            return;
+         }
+         logger.info("QMPAddDevice", vendorid, productid);
+     }
+@@ -410,15 +420,30 @@
+     async #QMPRemoveDevice(vendorId: number, productId: number) {
+         let response = null;
+         try {
+-            response = await this.#winboat.qmpMgr!.executeCommand("device_del", { id: `${vendorId}:${productId}` });
+-            assert("result" in response);
++            response = await this.#winboat.qmpMgr!.executeCommand("device_del", {
++                id: usbDeviceId(vendorId, productId),
++            });
++            if (!response || !("return" in response)) {
++                logger.error(`There was an error removing USB device '${vendorId}:${productId}'`);
++                logger.error(`QMP response: ${JSON.stringify(response)}`);
++                return;
++            }
+         } catch (e) {
+             logger.error(`There was an error removing USB device '${vendorId}:${productId}'`);
+             logger.error(e);
+             logger.error(`QMP response: ${JSON.stringify(response)}`);
++            return;
+         }
+         logger.info("QMPRemoveDevice", vendorId, productId);
+     }
++}
++
++/**
++ * Gera um id de dispositivo aceito pelo QEMU (identificador começa com letra
++ * e não pode conter ':').
++ */
++function usbDeviceId(vendorId: number, productId: number): string {
++    return `usb-${vendorId}-${productId}`;
+ }
+ 
+ /**

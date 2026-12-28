@@ -1,0 +1,132 @@
+--- a/src/renderer/lib/containers/docker.ts
++++ b/src/renderer/lib/containers/docker.ts
+@@ -18,6 +18,38 @@
+ const path: typeof import("node:path") = require("node:path");
+ const fs: typeof import("node:fs") = require("node:fs");
+ 
++// RX 5500 XT (1002:7340) + áudio HDMI/DP (1002:ab38), passados para a VM
++// somente quando o boot atual (especialização windows-vfio) já vinculou a
++// placa ao vfio-pci. No boot normal do KDE a placa fica no amdgpu e nada é
++// adicionado ao compose.
++const VFIO_GPU_DEVICES = [
++    { pci: "0000:07:00.0", qemuHost: "07:00.0" },
++    { pci: "0000:07:00.1", qemuHost: "07:00.1" },
++] as const;
++
++// A RX 5500 XT precisa ficar atrás de um root port PCIe (GPU+áudio no mesmo
++// slot, multifunção) para o driver AMD iniciar no Windows.
++const VFIO_ROOT_PORT_ARG =
++    "-device pcie-root-port,id=rp1,chassis=1,slot=1,bus=pcie.0,addr=0x6";
++
++function vfioGpuIsActive(): boolean {
++    if (!fs.existsSync("/dev/vfio/vfio")) return false;
++    try {
++        const driver = fs.realpathSync("/sys/bus/pci/devices/0000:07:00.0/driver");
++        return path.basename(driver) === "vfio-pci";
++    } catch {
++        return false;
++    }
++}
++
++function iommuGroupFor(pciDevice: string): string | null {
++    try {
++        return path.basename(fs.realpathSync(`/sys/bus/pci/devices/${pciDevice}/iommu_group`));
++    } catch {
++        return null;
++    }
++}
++
+ export type DockerSpecs = {
+     dockerInstalled: boolean;
+     dockerComposeInstalled: boolean;
+@@ -44,7 +71,76 @@
+         containerLogger.info(`Compose file content:\n${redactComposeSecrets(composeContent)}`);
+     }
+ 
++    /**
++     * Mantém o compose sincronizado com o estado do host: no boot
++     * `windows-vfio` adiciona /dev/vfio e os `-device vfio-pci` da RX 5500 XT;
++     * no boot normal remove essas entradas para não tentar passar a GPU que
++     * está em uso pelo KDE/amdgpu.
++     */
++    private syncVfioGpu(): void {
++        if (!fs.existsSync(this.composeFilePath)) return;
++
++        const compose = YAML.parse(fs.readFileSync(this.composeFilePath, "utf-8")) as ComposeConfig;
++        const windows = compose?.services?.windows;
++        if (!windows) return;
++
++        if (!Array.isArray(windows.devices)) windows.devices = [];
++        const previousDevices = JSON.stringify(windows.devices);
++        const previousArguments = windows.environment.ARGUMENTS ?? "";
++        const environment = windows.environment as Record<string, string | undefined>;
++        const previousVga = environment.VGA;
++
++        windows.devices = windows.devices.filter(device => !device.trim().startsWith("/dev/vfio/"));
++
++        let argumentsValue = previousArguments
++            .replace(/\s*-device\s+pcie-root-port,id=rp1(?:,[^\s]+)?/g, "")
++            .replace(/\s*-device\s+vfio-pci,host=07:00\.[01](?:,[^\s]+)?/g, "")
++            .trim();
++
++        const active = vfioGpuIsActive();
++        if (active) {
++            environment.VGA = "none";
++            windows.devices.push("/dev/vfio/vfio");
++            for (const { pci } of VFIO_GPU_DEVICES) {
++                const group = iommuGroupFor(pci);
++                if (group) windows.devices.push(`/dev/vfio/${group}`);
++            }
++            windows.devices = [...new Set(windows.devices)];
++
++            const romfile = fs.existsSync(path.join(process.env.HOME ?? "", "winboat/rx5500xt.rom"))
++                ? ",romfile=/storage/rx5500xt.rom"
++                : "";
++            argumentsValue = [
++                argumentsValue,
++                VFIO_ROOT_PORT_ARG,
++                `-device vfio-pci,host=07:00.0,bus=rp1,addr=0x0,multifunction=on${romfile}`,
++                "-device vfio-pci,host=07:00.1,bus=rp1,addr=0x0.1",
++            ]
++                .filter(Boolean)
++                .join(" ");
++        } else {
++            delete environment.VGA;
++        }
++
++        windows.environment.ARGUMENTS = argumentsValue;
++
++        if (
++            JSON.stringify(windows.devices) !== previousDevices ||
++            windows.environment.ARGUMENTS !== previousArguments ||
++            environment.VGA !== previousVga
++        ) {
++            this.writeCompose(compose);
++            containerLogger.info(
++                active
++                    ? "VFIO GPU ativa: compose atualizado com /dev/vfio, pcie-root-port e vfio-pci da RX 5500 XT"
++                    : "VFIO GPU inativa: entradas de VFIO removidas do compose",
++            );
++        }
++    }
++
+     async compose(direction: ComposeDirection, extraArgs: ComposeArguments[] = []): Promise<void> {
++        if (direction === "up") this.syncVfioGpu();
++
+         const args = ["compose", "-f", this.composeFilePath, direction, ...extraArgs];
+ 
+         if (direction === "up") {
+--- a/src/renderer/lib/winboat.ts
++++ b/src/renderer/lib/winboat.ts
+@@ -485,7 +485,10 @@
+         logger.info("Starting WinBoat container...");
+         this.containerActionLoading.value = true;
+         try {
+-            await this.containerMgr!.container("start");
++            // `docker compose up` (em vez de `docker container start`) recria o
++            // container quando o compose mudou, aplicando a GPU VFIO ao entrar
++            // pelo boot windows-vfio e removendo-a ao voltar ao boot normal.
++            await this.containerMgr!.compose("up");
+         } catch (e) {
+             logger.error("There was an error performing the container action.");
+             logger.error(e);

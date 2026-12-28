@@ -7,24 +7,21 @@
 
 let
   # dmem cgroup (Valve VRAM priority patch) — o kernel CachyOS já traz a parte do kernel
-  dmemcgBooster = pkgs.callPackage ../pkgs/dmemcg-booster.nix { };
-  kcgroupsDmemcg = pkgs.callPackage ../pkgs/kcgroups-dmemcg.nix { };
-  plasmaForegroundBooster = pkgs.callPackage ../pkgs/kde/plasma-foreground-booster.nix {
+  dmemcgBooster = pkgs.callPackage ../../pkgs/gaming/dmemcg-booster.nix { };
+  kcgroupsDmemcg = pkgs.callPackage ../../pkgs/gaming/kcgroups-dmemcg.nix { };
+  plasmaForegroundBooster = pkgs.callPackage ../../pkgs/gaming/plasma-foreground-booster.nix {
     kcgroups-dmemcg = kcgroupsDmemcg;
   };
 
   # O Clang 23 passou a tratar -Wincompatible-pointer-types como erro por
   # padrão; o configure do gnustep-base (dependência do Bottles) testa
   # -fconstant-string-class com código que gera esse aviso.
+  # O ajuste de NSBackgroundActivityScheduler.h já vem no nixpkgs atual
+  # (patch b4feee.../i61...), então não precisa mais duplicar aqui.
   fixGNUstepBaseAttrs = old: {
     env = (old.env or { }) // {
       NIX_CFLAGS_COMPILE = (old.env.NIX_CFLAGS_COMPILE or "") + " -Wno-error=incompatible-pointer-types";
     };
-    postPatch = (old.postPatch or "") + ''
-      # O Clang 23 passou a rejeitar __block em ivar; o campo não precisa dele.
-      substituteInPlace Headers/Foundation/NSBackgroundActivityScheduler.h \
-        --replace-fail "BLOCK_SCOPE GSScheduledBlock _block;" "GSScheduledBlock _block;"
-    '';
   };
 
   # Heroic roda dentro de um FHS (bwrap); sem isso ele não enxerga o

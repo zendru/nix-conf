@@ -35,6 +35,21 @@
     {
       formatter.${system} = pkgs.nixfmt;
 
+      packages.${system} =
+        let
+          p = nixpkgs.legacyPackages.${system};
+          wildos-rdp = p.callPackage ./pkgs/wildos-rdp/wildos-rdp.nix { };
+          winboat-picker = p.callPackage ./pkgs/winboat/winboat-picker.nix { };
+        in
+        {
+          inherit wildos-rdp winboat-picker;
+          winboat-rdp = p.callPackage ./pkgs/winboat/winboat-rdp.nix {
+            inherit wildos-rdp winboat-picker;
+          };
+          nix-updater-tray = p.callPackage ./pkgs/nix-updater/nix-updater-tray.nix { };
+          nix-package-browser = p.callPackage ./pkgs/nix-package-browser/nix-package-browser.nix { };
+        };
+
       nixosConfigurations.yuhw-pc = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs = { inherit inputs; };
