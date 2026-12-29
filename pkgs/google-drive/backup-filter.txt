@@ -1,0 +1,45 @@
+# Filtro do backup da home para o Google Drive (rclone).
+# O padrão é copiar tudo; as regras abaixo evitam caches, lixo transitório,
+# instalações de jogos/VM e segredos do próprio rclone.
+
+# Runtime, caches e lixeira (recriados automaticamente)
+- /.cache/**
+- /.local/share/Trash/**
+- /.local/share/baloo/**
+- **/Cache/**
+- **/Code Cache/**
+- **/GPUCache/**
+- **/ShaderCache/**
+- **/DawnCache/**
+- **/GrShaderCache/**
+- **/CacheStorage/**
+- **/Crashpad/**
+
+# Ponto de montagem do próprio Google Drive (evita backup recursivo)
+- /GoogleDrive/**
+# Token OAuth do rclone (não deve ir para a nuvem)
+- /.config/rclone/**
+
+# Já sincronizado pelo MEGAsync
+- /MEGA/**
+
+# Jogos, launchers e imagem da VM do WinBoat: re-baixáveis/reconstruíveis
+- /Games/**
+- /winboat/**
+# Waydroid: imagem/dados Android com arquivos de root; não é backup do PC
+- /.local/share/waydroid/**
+
+# Steam: mantém userdata/compatdata/configs; ignora runtime e jogos baixados
+- /.local/share/Steam/appcache/**
+- /.local/share/Steam/logs/**
+- /.local/share/Steam/package/**
+- /.local/share/Steam/steamui/**
+- /.local/share/Steam/ubuntu12_32/**
+- /.local/share/Steam/ubuntu12_64/**
+- /.local/share/Steam/steamrt64/**
+- /.local/share/Steam/compatibilitytools.d/**
+- /.local/share/Steam/config/htmlcache/**
+- /.local/share/Steam/steamapps/common/**
+- /.local/share/Steam/steamapps/downloading/**
+- /.local/share/Steam/steamapps/shadercache/**
+- /.local/share/Steam/steamapps/temp/**

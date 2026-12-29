@@ -16,6 +16,8 @@ modules/desktop/umbriel.nix  # sessão Umbriel (Wayland): configs, scripts wildo
 modules/gaming/default.nix   # Steam/Heroic/Bottles, gravação, jogos, Waydroid
 modules/apps/nix-updater.nix # autostart do atualizador na bandeja
 modules/apps/nix-package-browser.nix  # atalho/lançador do buscador de pacotes
+modules/apps/google-drive.nix  # montagem do Google Drive (rclone) e backup da home
+pkgs/google-drive/           # filtro de exclusão do backup da home
 pkgs/umbriel/                # config.toml, waybar/swaync/rofi, templates CSS/RASI e scripts wildos-*
 pkgs/kde/                    # pacotes, patches e temas do KDE/KWin/Dolphin
 pkgs/gtk/                    # tema GTK Wild OS Glass (adw-gtk3 + CSS)
@@ -449,6 +451,53 @@ reinstalar o sistema ou perder o home, recrie (ou regenere, onde indicado):
 - Os pacotes do flake local também estão expostos em `flake.nix`
   (`nix shell .#nix-package-browser`, `.#winboat-rdp`, `.#wildos-rdp`,
   `.#nix-updater-tray`, `.#winboat-picker`).
+
+## Google Drive (rclone): montagem e backup da home
+
+- Módulo: `modules/apps/google-drive.nix`; filtro do backup em
+  `pkgs/google-drive/backup-filter.txt`.
+- Pacote `rclone` e comando `google-drive-backup` em
+  `environment.systemPackages`.
+- **Autenticação (uma vez, manual):** rode `rclone config` e crie o remote
+  chamado exatamente **`gdrive`** (tipo `drive`, scope `drive`/completo). O
+  token fica em `~/.config/rclone/rclone.conf` (fora do Nix e fora do
+  backup). Sem esse remote os serviços ficam parados/silenciosos.
+- **Montagem no KDE/Dolphin:** `systemd.user.services.google-drive-mount`
+  monta `gdrive:` em `~/GoogleDrive` com `--vfs-cache-mode full`
+  (cache em `~/.cache/rclone`, limite 8 GiB). O atalho **Google Drive** no
+  painel de lugares do Dolphin fica em
+  `~/.local/share/user-places.xbel` (arquivo do home, não recriado pelo
+  rebuild). Depois de configurar o remote:
+  `systemctl --user restart google-drive-mount.service`.
+- **Backup da home:** `systemd.user.services.google-drive-backup` +
+  `systemd.user.timers.google-drive-backup` (semanal, domingo às 03:00, com
+  `Persistent=true`). O comando `google-drive-backup` também pode ser rodado
+  à mão; usa `rclone copy` (não apaga no Drive o que for removido localmente)
+  de `~/` para `gdrive:Backup-yuhw-pc/home`, com `--filter-from` do filtro:
+  - exclui `.cache`, lixeira, caches genéricos de apps (Chrome/Electron),
+    `MEGA` (já sincronizado pelo MEGAsync), `GoogleDrive` (evita recursão),
+    `.config/rclone` (token OAuth), `Games`, `winboat` (imagem de 40 GiB da
+    VM) e o runtime/jogos baixados da Steam — mantendo `userdata`,
+    `compatdata` e configs da Steam;
+  - o restante da home (configs, documentos, mídias, saves, `nix-conf`, etc.)
+    vai inteiro. Para incluir algo excluído, edite o filtro no repo e faça
+    rebuild.
+- **Compartilhar arquivo pelo Dolphin (link expira em 1 dia):** botão direito
+  em um arquivo/pasta dentro de `~/GoogleDrive` → **Google Drive → Copiar link
+  público (expira em 1 dia)**. O `google-drive-share`
+  (`pkgs/google-drive/google-drive-share.py`) cria o link com `rclone link`,
+  copia para a área de transferência (`wl-copy`) e registra a permissão em
+  `~/.local/state/google-drive-share/links.json`; o timer
+  `google-drive-unshare` (a cada 15 min) revoga a permissão `anyone/reader`
+  pela API do Drive após 24 h. O Google Drive não aceita `expirationTime` em
+  permissão `anyone`, por isso a revogação é local — se o PC ficar desligado,
+  o link só é revogado quando ele ligar de novo (e o token OAuth precisa
+  continuar válido; publique o app OAuth para não expirar em 7 dias).
+- **Restaurar em outro PC:** instale/configure o remote `gdrive`, feche os
+  apps e rode
+  `rclone copy gdrive:Backup-yuhw-pc/home/ /home/Yuhw/ --create-empty-src-dirs`.
+- Logs: `journalctl --user -u google-drive-mount -f` e
+  `journalctl --user -u google-drive-backup -n 100 --no-pager`.
 
 ## Comandos úteis de verificação
 
