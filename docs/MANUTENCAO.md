@@ -11,10 +11,12 @@ hosts/yuhw-pc/default.nix    # configuração da máquina, overlays e pacotes do
 hosts/yuhw-pc/hardware-configuration.nix  # gerado; não editar à mão
 modules/boot/eac.nix         # kernel EAC/CachyOS e Secure Boot
 modules/boot/vfio.nix        # especialização windows-vfio e kernel não-EAC
-modules/desktop/kde.nix      # Plasma, SDDM, tema GTK, Material You, utilitários KDE
+modules/desktop/kde.nix      # Plasma (fallback/padrão do SDDM), KWin, tema GTK, Material You, utilitários KDE e symlinks rx7600/rx5500
+modules/desktop/umbriel.nix  # sessão Umbriel (Wayland): configs, scripts wildos-*, pacotes e env da sessão
 modules/gaming/default.nix   # Steam/Heroic/Bottles, gravação, jogos, Waydroid
 modules/apps/nix-updater.nix # autostart do atualizador na bandeja
 modules/apps/nix-package-browser.nix  # atalho/lançador do buscador de pacotes
+pkgs/umbriel/                # config.toml, waybar/swaync/rofi, templates CSS/RASI e scripts wildos-*
 pkgs/kde/                    # pacotes, patches e temas do KDE/KWin/Dolphin
 pkgs/gtk/                    # tema GTK Wild OS Glass (adw-gtk3 + CSS)
 pkgs/gaming/                 # dmemcg-booster, kcgroups-dmemcg e plasma-foreground-booster
@@ -63,6 +65,10 @@ pkgs/nix-package-browser/    # buscador Qt de pacotes (nixpkgs/chaotic/flakes)
    ```bash
    sudo nixos-rebuild switch --flake .#yuhw-pc
    ```
+
+   Em update do nixpkgs, valide também `umbriel config validate` e teste a
+   sessão Umbriel; o Plasma continua no SDDM como fallback se algo do WM ou
+   dos scripts quebrar.
 
 6. Se der problema, o sistema antigo continua no boot (systemd-boot mantém
    5 gerações) ou use `sudo nixos-rebuild switch --rollback`.
@@ -114,6 +120,89 @@ pkgs/nix-package-browser/    # buscador Qt de pacotes (nixpkgs/chaotic/flakes)
 - Para mudar a ordem no futuro, altere o `KWIN_DRM_DEVICES` (primeiro caminho
   = GPU primária); não precisa trocar cabos HDMI.
 
+### Sessão Umbriel (Wayland) — Wild OS Glass
+
+O Plasma/KDE continua sendo a sessão padrão do SDDM e o fallback; o Umbriel
+é a sessão alternativa com a barra/menus/tema próprios (`programs.umbriel.enable`
+em `modules/desktop/umbriel.nix`).
+
+- **GPUs e monitores**
+  - `modules/desktop/umbriel.nix` define
+    `WLR_DRM_DEVICES=/dev/dri/rx7600:/dev/dri/rx5500` no serviço de usuário
+    `umbriel` (mesma ordem dos symlinks udev criados em `modules/desktop/kde.nix`).
+  - **HDMI-A-2 = RX 7600** (Stargate, monitor principal): `1920x1080@75`,
+    posição `[0, 0]`, `focus_at_startup = true`, scale `1.0`;
+    `xwayland_primary_output = "HDMI-A-2"`.
+  - **HDMI-A-1 = RX 5500 XT** (Wanlida, monitor à esquerda):
+    `1920x1080` (60Hz), posição `[-1920, 0]`, scale `1.0`.
+  - Ligar o PC só com o HDMI da RX 7600 funciona: o principal fica na origem
+    `[0, 0]` e a saída desconectada é ignorada. Não dependa de posições
+    positivas para o monitor principal.
+  - Conferir ao vivo: `umbriel outputs` (ou `umbriel outputs --json`).
+- **Arquivos de configuração**
+  - `pkgs/umbriel/config.toml` → `/etc/xdg/umbriel/config.toml` (`layout`,
+    aparência/blur, outputs, keybinds, autostart, env, `[include.optional]`
+    de `~/.config/umbriel/colors.toml`).
+  - `pkgs/umbriel/waybar-config.json` → `/etc/xdg/waybar/config`;
+    `pkgs/umbriel/swaync-config.json` → `/etc/xdg/wildos/swaync-config.json`;
+    `pkgs/umbriel/rofi-config.rasi` → `/etc/xdg/rofi/config.rasi`.
+  - `pkgs/umbriel/templates/{waybar-style.css,rofi-wildos.rasi,swaync.css}`
+    são renderizados com `renderTemplate` (paleta padrão antes do pywal) para
+    `/etc/xdg/...` e também expostos como `.in` para o `wildos-theme`.
+  - Scripts em `pkgs/umbriel/scripts/wildos-*.sh` são embrulhados por `mkTool`
+    (`writeShellApplication`) com `runtimeInputs`; se um script passar a usar
+    um comando novo, adicione o pacote correspondente ali. O build também roda
+    shellcheck nos scripts.
+- **Tema/pywal**
+  - `wildos-theme` (chamado com `--ensure` no autostart) lê o wallpaper atual
+    (`~/.config/wildos/wallpaper`, com fallback para o Plasma/SDDM), roda
+    `wal` e gera cores para Waybar (`~/.config/wildos/waybar.css`), rofi
+    (`~/.config/wildos/rofi.rasi`), SwayNC (`~/.config/wildos/swaync.css`),
+    kitty (`~/.config/kitty/material-you.conf`), GTK 3/4
+    (`~/.config/gtk-3.0|4.0/material-you.css`), Qt5/Qt6 (`pywal.conf`),
+    KDE (`~/.local/share/color-schemes/WildOSPywal.colors` + `kdeglobals`),
+    Umbriel (`~/.config/umbriel/colors.toml`) e o tema de ícones
+    `~/.local/share/icons/WildOS-Breeze` (Breeze recolorido com o accent).
+  - Em troca de wallpaper (`wildos-wallpaper-pick` / `wildos-theme --force`),
+    o tema recarrega a Waybar com `SIGUSR2` (sem matar o processo, preservando
+    os ícones SNI), aplica o CSS do SwayNC com `swaync-client -rs` e reinicia
+    `xdg-desktop-portal-gtk.service` para os diálogos GTK/Electron.
+- **Waybar, SwayNC e bandeja**
+  - `wildos-waybar` inicia a Waybar como filho em background e, ao reiniciar,
+    salva os itens `RegisteredStatusNotifierItems` do
+    `org.kde.StatusNotifierWatcher` e re-registra cada serviço no watcher novo
+    depois que a barra sobe (senão JamesDSP, KDE Connect, Sunshine, MEGAsync e
+    nix-updater somem da tray). Precisa de `pkgs.systemd` (`busctl`) nos
+    `runtimeInputs`.
+  - Reinicie Waybar/SwayNC manualmente com
+    `umbriel msg spawn wildos-waybar` / `umbriel msg spawn wildos-swaync`
+    para ficarem no scope do Umbriel, nunca a partir de um shell temporário.
+  - O SwayNC usa o config próprio em `/etc/xdg/wildos/swaync-config.json` via
+    `wildos-swaync`; o `swaync.service` padrão do usuário não deve subir.
+- **KWallet/Chrome**
+  - O portal do Umbriel usa `org.freedesktop.impl.portal.Secret = [ "kwallet" ]`
+    (veja `modules/desktop/umbriel.nix`) e o autostart chama
+    `pam_kwallet_init`; o Chrome é iniciado com
+    `--password-store=kwallet6` em `hosts/yuhw-pc/default.nix`.
+  - `ksecretd` pode logar `Failed to register with host portal ... Connection
+    already associated with an application ID` no boot; é inofensivo enquanto
+    `org.freedesktop.secrets` e o Chaveiro funcionam.
+- **Pontos sensíveis em update do Umbriel**
+  - O pacote `umbriel` vem do nixpkgs unstable, então `nix flake update` muda
+    o WM junto com o resto. O WM é novo e pode mudar chaves do
+    `config.toml`, nomes de ações de keybind ou módulos da Waybar
+    (`umbriel/workspaces`, `umbriel/window`).
+  - Valide antes de depender da sessão nova:
+    `umbriel config validate` (ele lê `/etc/xdg/umbriel/config.toml`).
+    Depois do login, `umbriel outputs` confirma monitores/refresh.
+  - Se algo visual/script quebrar após atualizar, o Plasma continua no SDDM
+    como fallback; ajuste em `pkgs/umbriel/` (config, templates ou scripts)
+    não afeta o boot. Erros de sintaxe nos scripts são pegos no build pelo
+    shellcheck.
+  - O patch do KWin só é usado no Plasma, mas o Plasma faz parte do closure:
+    se o patch parar de aplicar num update do KWin, o rebuild inteiro falha
+    antes de ativar (veja a seção do patch do KWin acima).
+
 ### Overlays do nixpkgs em `hosts/yuhw-pc/default.nix`
 
 - `desktop-entry-lib`: corrige `TryExec` para AppImages (Gear Lever).
@@ -121,7 +210,10 @@ pkgs/nix-package-browser/    # buscador Qt de pacotes (nixpkgs/chaotic/flakes)
 - Se o nixpkgs corrigir upstream ou mudar esses arquivos, o `postPatch` pode
   falhar. É só remover o override correspondente ou ajustar o patch.
 
-### Tema GTK / Material You
+### Tema GTK / Material You (Plasma/KDE)
+
+No Umbriel as cores de GTK/Qt/KDE também são geradas pelo `wildos-theme`
+(pywal), veja a seção da sessão Umbriel acima.
 
 - `pkgs/gtk/wildos-glass-*.css`: camada visual sobre `adw-gtk3`.
 - `pkgs/kde/kde-material-you-gtk.sh`: lê o JSON em
@@ -141,8 +233,23 @@ pkgs/nix-package-browser/    # buscador Qt de pacotes (nixpkgs/chaotic/flakes)
 ### Tema/janela (coisas que vivem no home, fora do git)
 
 Estas configurações são do usuário e não são recriadas pelo rebuild. Se
-reinstalar o sistema ou perder o home, recrie:
+reinstalar o sistema ou perder o home, recrie (ou regenere, onde indicado):
 
+- **Estado Wild OS/Umbriel (gerado em runtime):**
+  - `~/.config/wildos/wallpaper` (wallpaper escolhido), `theme.wallpaper`,
+    `waybar.css`, `rofi.rasi`, `swaync.css` (gerados pelo `wildos-theme`),
+    `icon-theme` (escolha do seletor de ícones) e
+    `~/.cache/wildos/wallpaper-thumbs` (miniaturas do picker).
+  - `~/.cache/wal/colors.json` (paleta do pywal).
+  - `~/.config/umbriel/colors.toml` (cores do próprio Umbriel, gerada pelo
+    `wildos-theme` e incluída pelo `config.toml` via `[include.optional]`).
+  - `~/.local/share/icons/WildOS-Breeze` (tema de ícones Breeze recolorido),
+    `~/.config/gtk-3.0/material-you.css`, `~/.config/gtk-4.0/material-you.css`,
+    `~/.config/kitty/material-you.conf`, `~/.config/qt5ct/pywal.conf`,
+    `~/.config/qt6ct/pywal.conf` e
+    `~/.local/share/color-schemes/WildOSPywal.colors`.
+  - `~/.config/autostart/jdsp-gui.desktop` (autostart do JamesDSP em modo
+    tray, apontando para `/run/current-system/sw/bin/jamesdsp --tray`).
 - `~/.config/kwinrulesrc`:
   - regra prioritária `Videos 100% opacos` para Haruna/mpv/VLC/Celluloid/
     Totem/SMPlayer/Kodi (`opacityactive=100`, `opacityinactive=100`);
@@ -299,6 +406,11 @@ done
 
 # Validar scripts extraídos
 bash -n pkgs/kde/kde-material-you-gtk.sh pkgs/kde/kde-gtk-colors-reassert.sh
+bash -n pkgs/umbriel/scripts/*.sh
+
+# Validar config do Umbriel e ver monitores/refresh ao vivo
+umbriel config validate
+umbriel outputs
 
 # Formatar/checar Nix
 nixfmt --check modules/desktop/kde.nix modules/boot/eac.nix modules/boot/vfio.nix modules/gaming/default.nix modules/apps/*.nix hosts/yuhw-pc/default.nix flake.nix
