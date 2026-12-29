@@ -19,8 +19,14 @@ case "$mode" in
   full)
     grim "$file"
     ;;
+  edit)
+    geometry="$(slurp)" || exit 0
+    [ -n "$geometry" ] || exit 0
+    grim -g "$geometry" - | swappy -f -
+    exit 0
+    ;;
   *)
-    echo "Uso: wildos-screenshot {region|full}" >&2
+    echo "Uso: wildos-screenshot {region|full|edit}" >&2
     exit 2
     ;;
 esac

@@ -1,10 +1,9 @@
-# Se já existe a instância com o nosso config/tema, não duplica. Senão,
-# encerra uma instância ativada via D-Bus (sem tema) antes de subir a nossa.
-if pgrep -f 'swaync -c /etc/xdg/wildos/swaync-config.json' >/dev/null 2>&1; then
-  exit 0
+# Inicia o SwayNC pelo unit do systemd (swaync.service), que usa este mesmo
+# script com --daemon para aplicar o config/tema Wild OS também quando o
+# serviço for ativado via D-Bus (ex.: swaync-client da Waybar).
+if [ "${1:-}" != "--daemon" ]; then
+  exec systemctl --user start swaync.service
 fi
-pkill -x '.swaync-wrapped' 2>/dev/null || true
-sleep 0.2
 
 # Apps abertos pelos botões do painel herdam este env.
 export QT_QPA_PLATFORMTHEME=kde

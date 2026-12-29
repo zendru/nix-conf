@@ -20,6 +20,14 @@
       url = "github:TXG0Fk3/nix-cachyos-eac";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # LibreOffice (usado pelo KDE/Dolphin) fica congelado nesta revisão do
+    # nixpkgs: evita compilar a suíte inteira (~3 h) quando o unstable muda
+    # Qt/KDE/boost/etc. antes de o cache do Hydra alcançar a nova revisão.
+    # Não usa follows de propósito; para atualizar o LibreOffice no futuro,
+    # troque manualmente a revisão acima e confira o cache antes do rebuild.
+    nixpkgs-libreoffice = {
+      url = "github:NixOS/nixpkgs/c4761e97a7a1219b83355ea42658cecc5f6d9b40";
+    };
     twintaillauncher = {
       url = "github:axioncs/twintaillauncher-flake";
       inputs.nixpkgs.follows = "nixpkgs";

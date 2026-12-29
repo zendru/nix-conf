@@ -60,9 +60,20 @@ let
       $out/share/icons/hicolor/scalable/apps/jamesdsp-tray.svg
   '';
 
-  wildosRofi = mkTool "wildos-rofi" [ pkgs.rofi ];
+  rofiWithCalc = pkgs.rofi.override { plugins = [ pkgs.rofi-calc ]; };
+  tesseractPt = pkgs.tesseract.override {
+    enableLanguages = [
+      "eng"
+      "por"
+    ];
+  };
 
-  wildosSwaync = mkTool "wildos-swaync" [ pkgs.procps pkgs.swaynotificationcenter ];
+  wildosRofi = mkTool "wildos-rofi" [ rofiWithCalc ];
+
+  wildosSwaync = mkTool "wildos-swaync" [
+    pkgs.systemd
+    pkgs.swaynotificationcenter
+  ];
 
   wildosGpus = mkTool "wildos-gpus" [
     pkgs.coreutils
@@ -74,6 +85,14 @@ let
     pkgs.coreutils
     pkgs.jq
     pkgs.playerctl
+  ];
+
+  wildosOsd = mkTool "wildos-osd" [
+    pkgs.brightnessctl
+    pkgs.coreutils
+    pkgs.gawk
+    pkgs.libnotify
+    pkgs.wireplumber
   ];
 
   wildosCputemp = mkTool "wildos-cputemp" [
@@ -110,7 +129,7 @@ let
   wildosPowerMenu = mkTool "wildos-power-menu" [
     pkgs.coreutils
     wildosRofi
-    pkgs.swaylock
+    wildosLock
     pkgs.systemd
     pkgs.umbriel
   ];
@@ -122,11 +141,62 @@ let
     pkgs.wl-clipboard
   ];
 
+  wildosDetach = mkTool "wildos-detach" [
+    pkgs.coreutils
+    pkgs.systemd
+  ];
+
+  wildosBluetooth = mkTool "wildos-bluetooth" [
+    pkgs.bluez
+    pkgs.coreutils
+    pkgs.gnugrep
+  ];
+
+  wildosNightlight = mkTool "wildos-nightlight" [
+    pkgs.coreutils
+    pkgs.procps
+    pkgs.systemd
+    pkgs.wlsunset
+  ];
+
+  wildosRecording = mkTool "wildos-recording" [ pkgs.coreutils ];
+
+  wildosColorpicker = mkTool "wildos-colorpicker" [
+    pkgs.coreutils
+    pkgs.hyprpicker
+    pkgs.imagemagick
+    pkgs.libnotify
+  ];
+
+  wildosOcr = mkTool "wildos-ocr" [
+    pkgs.coreutils
+    pkgs.gnused
+    pkgs.grim
+    pkgs.libnotify
+    pkgs.slurp
+    tesseractPt
+    pkgs.wl-clipboard
+  ];
+
+  wildosCalc = mkTool "wildos-calc" [
+    pkgs.coreutils
+    pkgs.wl-clipboard
+    wildosRofi
+  ];
+
+  wildosEmoji = mkTool "wildos-emoji" [
+    pkgs.rofimoji
+    rofiWithCalc
+    pkgs.wl-clipboard
+  ];
+
   wildosWallpaper = mkTool "wildos-wallpaper" [
+    pkgs.awww
     pkgs.coreutils
     pkgs.gnused
     pkgs.procps
     pkgs.swaybg
+    pkgs.systemd
   ];
 
   wildosScreenshot = mkTool "wildos-screenshot" [
@@ -134,6 +204,7 @@ let
     pkgs.grim
     pkgs.libnotify
     pkgs.slurp
+    pkgs.swappy
     pkgs.wl-clipboard
   ];
 
@@ -146,7 +217,9 @@ let
   ];
 
   wildosTheme = mkTool "wildos-theme" [
+    pkgs.bash
     pkgs.coreutils
+    pkgs.findutils
     pkgs.gnugrep
     pkgs.gnused
     pkgs.jq
@@ -165,15 +238,27 @@ let
     pkgs.imagemagick
     pkgs.libnotify
     pkgs.procps
+    pkgs.util-linux
+    wildosDetach
     wildosRofi
     wildosTheme
     wildosWallpaper
   ];
 
+  wildosLock = mkTool "wildos-lock" [
+    pkgs.coreutils
+    pkgs.gnused
+    pkgs.hyprlock
+    pkgs.jq
+    pkgs.procps
+    pkgs.swaylock
+  ];
+
   wildosIdle = mkTool "wildos-idle" [
     pkgs.swayidle
-    pkgs.swaylock
     pkgs.umbriel
+    wildosDetach
+    wildosLock
   ];
 
   wildosPerfDesktop = pkgs.makeDesktopItem {
@@ -182,7 +267,10 @@ let
     exec = "wildos-perf menu";
     icon = "utilities-system-monitor";
     comment = "Escolher o perfil de desempenho do sistema";
-    categories = [ "Settings" "System" ];
+    categories = [
+      "Settings"
+      "System"
+    ];
     terminal = false;
     type = "Application";
   };
@@ -193,7 +281,10 @@ let
     exec = "wildos-icon-picker";
     icon = "preferences-desktop-icons";
     comment = "Trocar o tema de ícones GTK/Qt do sistema";
-    categories = [ "Settings" "DesktopSettings" ];
+    categories = [
+      "Settings"
+      "DesktopSettings"
+    ];
     terminal = false;
     type = "Application";
   };
@@ -204,7 +295,10 @@ let
     exec = "wildos-wallpaper-pick";
     icon = "preferences-desktop-wallpaper";
     comment = "Trocar o papel de parede e gerar as cores do tema com pywal";
-    categories = [ "Settings" "DesktopSettings" ];
+    categories = [
+      "Settings"
+      "DesktopSettings"
+    ];
     terminal = false;
     type = "Application";
   };
@@ -237,7 +331,41 @@ in
     QT_QPA_PLATFORMTHEME = "kde";
   };
 
+  # Sobrescreve o swaync.service do pacote (que chama `swaync` sem argumentos e
+  # carregava o config/tema padrão quando ativado via D-Bus pela Waybar).
+  # Assim qualquer início (autostart do Umbriel ou ativação D-Bus) usa o
+  # config/tema Wild OS definido em /etc/xdg/wildos.
+  systemd.user.services.swaync = {
+    description = "Swaync notification daemon (Wild OS)";
+    partOf = [ "graphical-session.target" ];
+    after = [ "graphical-session.target" ];
+    unitConfig.ConditionEnvironment = "WAYLAND_DISPLAY";
+    # Botões do painel rodam scripts wildos-* (e `systemd-run` via
+    # wildos-detach) do perfil do sistema; sem isso o serviço herda só o PATH
+    # mínimo do systemd user.
+    path = [ "/run/current-system/sw" ];
+    serviceConfig = {
+      Type = "dbus";
+      BusName = "org.freedesktop.Notifications";
+      ExecStart = "${wildosSwaync}/bin/wildos-swaync --daemon";
+      Restart = "on-failure";
+    };
+  };
+
+  systemd.user.services.awww = {
+    description = "awww wallpaper daemon (Wild OS)";
+    partOf = [ "graphical-session.target" ];
+    after = [ "graphical-session.target" ];
+    unitConfig.ConditionEnvironment = "WAYLAND_DISPLAY";
+    serviceConfig = {
+      ExecStart = "${pkgs.awww}/bin/awww-daemon";
+      Restart = "on-failure";
+      RestartSec = 2;
+    };
+  };
+
   security.pam.services.swaylock = { };
+  security.pam.services.hyprlock = { };
 
   # Habilita caminhos de plugins Qt no perfil (necessário para qt5ct/qt6ct);
   # o platform theme em si só é ativado na sessão Umbriel, sem afetar o Plasma.
@@ -267,11 +395,17 @@ in
   environment.systemPackages = with pkgs; [
     # Barra, menus, notificações e utilidades da sessão
     waybar
-    rofi
+    rofiWithCalc
+    rofimoji
     swaynotificationcenter
+    awww
     swaybg
     swayidle
+    hyprlock
     swaylock
+    wlsunset
+    hyprpicker
+    tesseractPt
     brightnessctl
     playerctl
     pavucontrol
@@ -298,6 +432,7 @@ in
     wildosSwaync
     wildosGpus
     wildosMedia
+    wildosOsd
     wildosCpu
     wildosCputemp
     wildosPerf
@@ -305,10 +440,19 @@ in
     wildosPowerMenu
     wildosClipboard
     wildosScreenshot
+    wildosDetach
+    wildosBluetooth
+    wildosNightlight
+    wildosRecording
+    wildosColorpicker
+    wildosOcr
+    wildosCalc
+    wildosEmoji
     wildosWallpaper
     wildosWallpaperPick
     wildosWaybar
     wildosTheme
+    wildosLock
     wildosIdle
     wildosPerfDesktop
     wildosIconPickerDesktop

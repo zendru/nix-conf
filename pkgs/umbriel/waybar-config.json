@@ -29,6 +29,7 @@
     "network",
     "idle_inhibitor",
     "tray",
+    "custom/recording",
     "custom/notification"
   ],
   "umbriel/workspaces": {
@@ -137,7 +138,8 @@
       ]
     },
     "scroll-step": 5,
-    "on-click": "pavucontrol"
+    "on-click": "pavucontrol",
+    "on-click-right": "wildos-osd vol-mute"
   },
   "network": {
     "format-wifi": "󰤨",
@@ -161,7 +163,29 @@
   },
   "clock": {
     "format": "󰃰 {:%H:%M} · {:%d/%m}",
-    "tooltip-format": "{:%A, %d de %B de %Y}"
+    "tooltip-format": "<tt><small>{calendar}</small></tt>",
+    "calendar": {
+      "mode": "month",
+      "weeks-pos": "right",
+      "on-scroll": 1,
+      "format": {
+        "months": "<b>{}</b>",
+        "weekdays": "<b>{}</b>",
+        "today": "<b><u>{}</u></b>"
+      }
+    },
+    "actions": {
+      "on-scroll-up": "shift_up",
+      "on-scroll-down": "shift_down"
+    }
+  },
+  "custom/recording": {
+    "exec": "wildos-recording",
+    "interval": 1,
+    "return-type": "json",
+    "format": "{}",
+    "on-click": "gravar-parar",
+    "tooltip": true
   },
   "custom/notification": {
     "tooltip": false,

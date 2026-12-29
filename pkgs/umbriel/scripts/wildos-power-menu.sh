@@ -9,7 +9,7 @@ choice="$(printf '%s\n' \
 [ -n "$choice" ] || exit 0
 
 case "$choice" in
-  *Bloquear*) exec swaylock -f -c 0b0e14 ;;
+  *Bloquear*) exec wildos-lock ;;
   *Sair*) exec umbriel msg session-quit skip-confirmation ;;
   *Suspender*) exec systemctl suspend ;;
   *Reiniciar*) exec systemctl reboot ;;

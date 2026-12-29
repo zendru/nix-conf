@@ -56,6 +56,36 @@ stamp="$wallpaper|$(stat -c %Y "$wallpaper" 2>/dev/null || echo 0)"
 old_stamp="$(head -n 1 "$state_dir/theme.wallpaper" 2>/dev/null || true)"
 colors_file="$HOME/.cache/wal/colors.json"
 
+# Assinatura dos templates instalados: quando um rebuild atualiza os .in
+# (CSS do Waybar/rofi/SwayNC), o boot regenera os arquivos do usuário mesmo
+# que o wallpaper não tenha mudado.
+templates_sig="$(
+  for t in \
+    /etc/xdg/wildos/waybar-style.css.in \
+    /etc/xdg/wildos/rofi-wildos.rasi.in \
+    /etc/xdg/wildos/swaync.css.in; do
+    [ -r "$t" ] || continue
+    printf '%s\0' "$t"
+    cat "$t"
+  done | sha256sum | cut -d' ' -f1
+)"
+old_templates_sig="$(head -n 1 "$state_dir/theme.templates" 2>/dev/null || true)"
+
+# No boot (--ensure), se o wallpaper não mudou, os templates são os mesmos
+# e os arquivos já existem, sai direto em vez de disparar dezenas de
+# chamadas ao kwriteconfig6.
+if [ "$force" = 0 ] && [ "$stamp" = "$old_stamp" ] \
+  && [ "$templates_sig" = "$old_templates_sig" ] \
+  && [ -r "$colors_file" ] && [ -r "$state_dir/waybar.css" ] \
+  && [ -r "$state_dir/rofi.rasi" ] && [ -r "$state_dir/swaync.css" ] \
+  && [ -r "$config_dir/umbriel/colors.toml" ] \
+  && [ -r "$config_dir/gtk-3.0/material-you.css" ] \
+  && [ -r "$config_dir/gtk-4.0/material-you.css" ] \
+  && [ -r "$HOME/.local/share/icons/WildOS-Breeze/.wildos-accent" ] \
+  && [ -r "$HOME/.local/share/icons/WildOS-Breeze/index.theme" ]; then
+  exit 0
+fi
+
 if [ "$force" = 1 ] || [ "$stamp" != "$old_stamp" ] || [ ! -r "$colors_file" ] || [ ! -r "$state_dir/waybar.css" ]; then
   wal -i "$wallpaper" -n -q -s -t -e >/dev/null 2>&1 || true
   printf '%s\n' "$stamp" > "$state_dir/theme.wallpaper"
@@ -161,6 +191,8 @@ render() {
 render /etc/xdg/wildos/waybar-style.css.in "$state_dir/waybar.css"
 render /etc/xdg/wildos/rofi-wildos.rasi.in "$state_dir/rofi.rasi"
 render /etc/xdg/wildos/swaync.css.in "$state_dir/swaync.css"
+printf '%s\n' "$templates_sig" > "$state_dir/theme.templates"
+chmod 644 "$state_dir/theme.templates"
 
 write_gtk_colors() {
   local dir="$1" file="$config_dir/gtk-$1/material-you.css"
@@ -264,27 +296,61 @@ write_breeze_icons() {
     return 0
   fi
 
-  rm -rf "$theme_dir"
-  mkdir -p "$theme_dir"
-  sed -E \
+  # Monta num diretório temporário e só troca no fim: se algo falhar, o tema
+  # antigo continua inteiro em vez de ficar pela metade.
+  local tmp_dir="$theme_dir.tmp.$$"
+  local list
+  list="$(mktemp)"
+  rm -rf "$tmp_dir"
+  if ! mkdir -p "$tmp_dir"; then
+    rm -f "$list"
+    return 0
+  fi
+  if ! sed -E \
     -e 's/^Name=.*/Name=Wild OS Breeze/' \
     -e '/^Name\[/d' \
     -e 's/^Inherits=.*/Inherits=breeze-dark,hicolor/' \
-    "$src/index.theme" > "$theme_dir/index.theme"
-  if ! grep -q '^Inherits=' "$theme_dir/index.theme"; then
-    sed -i '/^\[Icon Theme\]/a Inherits=breeze-dark,hicolor' "$theme_dir/index.theme"
+    "$src/index.theme" > "$tmp_dir/index.theme"; then
+    rm -rf "$tmp_dir"
+    rm -f "$list"
+    return 0
+  fi
+  if ! grep -q '^Inherits=' "$tmp_dir/index.theme"; then
+    sed -i '/^\[Icon Theme\]/a Inherits=breeze-dark,hicolor' "$tmp_dir/index.theme"
   fi
 
-  local file rel dest
-  while IFS= read -r file; do
-    [ -r "$file" ] || continue
-    rel="${file#"$src"/}"
-    dest="$theme_dir/$rel"
-    mkdir -p "$(dirname "$dest")"
-    sed "s/#3daee9/$accent/Ig" "$file" > "$dest"
-  done < <(grep -Rl --include='*.svg' 'ColorScheme-Accent' "$src" 2>/dev/null || true)
-  printf '%s\n' "$accent" > "$stamp"
-  chmod 644 "$stamp"
+  # 5.323 SVGs contêm ColorScheme-Accent; rodar um sed/mkdir por arquivo em
+  # série levava ~18 s. Em paralelo (xargs -P) cai para ~4 s. Os caminhos da
+  # lista são relativos à pasta de ícones, então o xargs roda com cwd nela.
+  (
+    cd "$src" 2>/dev/null || exit 0
+    grep -RlZ --include='*.svg' 'ColorScheme-Accent' . 2>/dev/null || true
+  ) > "$list"
+
+  # shellcheck disable=SC2016
+  (
+    cd "$src" 2>/dev/null || exit 0
+    xargs -0 -r -P "$(nproc)" -n 80 bash -c '
+      theme_dir="$1"
+      accent="$2"
+      shift 2
+      for rel in "$@"; do
+        dest="$theme_dir/${rel#./}"
+        mkdir -p "$(dirname "$dest")" || continue
+        if sed "s/#3daee9/$accent/Ig" "$rel" > "$dest.tmp" 2>/dev/null; then
+          mv -f "$dest.tmp" "$dest" || rm -f "$dest.tmp"
+        else
+          rm -f "$dest.tmp"
+        fi
+      done
+    ' bash "$tmp_dir" "$accent" < "$list" || true
+  )
+  rm -f "$list"
+
+  printf '%s\n' "$accent" > "$tmp_dir/.wildos-accent"
+  chmod 644 "$tmp_dir/.wildos-accent" "$tmp_dir/index.theme" 2>/dev/null || true
+  rm -rf "$theme_dir"
+  mv "$tmp_dir" "$theme_dir"
 }
 
 write_breeze_icons

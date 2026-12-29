@@ -28,6 +28,52 @@ tooltip label {
   font-size: 12px;
 }
 
+/* Menu de contexto da bandeja (Waybar/SNI) no estilo Wild OS */
+#tray menu {
+  background: @BG_ALT_TRANS@;
+  border: 1px solid @ACCENT_BORDER@;
+  border-radius: 20px;
+  padding: 8px;
+  margin: 0;
+  color: @FG@;
+  font-family: "JetBrainsMono Nerd Font Propo", "Noto Sans", sans-serif;
+  font-size: 12px;
+}
+
+#tray menu menuitem {
+  background: transparent;
+  color: @FG@;
+  border-radius: 12px;
+  padding: 6px 12px;
+  min-height: 22px;
+}
+
+#tray menu menuitem:hover {
+  background: @ACCENT_SOFT@;
+  color: @ACCENT@;
+}
+
+#tray menu menuitem:disabled {
+  color: @FG_DIM@;
+}
+
+#tray menu separator {
+  background: @BORDER@;
+  min-height: 1px;
+  margin: 4px 6px;
+}
+
+/* A janela toplevel (popup) do GtkMenu usa o fundo do tema GTK por baixo do
+   menu arredondado; sem isso os cantos ficam quadrados. */
+window.background.popup,
+.background.popup,
+window.popup {
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  border: none;
+}
+
 .modules-left,
 .modules-center,
 .modules-right {
@@ -78,6 +124,7 @@ tooltip label {
 #custom-launcher,
 #custom-terminal,
 #custom-files,
+#custom-recording,
 #custom-notification {
   min-height: 24px;
   padding: 0 9px;
@@ -231,6 +278,26 @@ window#waybar.empty #window,
 #clock {
   color: @FG@;
   font-weight: 600;
+}
+
+#custom-recording.idle {
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+#custom-recording.recording {
+  background: @URGENT_TRANS@;
+  color: @URGENT@;
+  font-weight: 600;
+  animation: wildos-rec-blink 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes wildos-rec-blink {
+  from { opacity: 1.0; }
+  to { opacity: 0.55; }
 }
 
 #custom-notification {

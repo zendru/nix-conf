@@ -32,6 +32,12 @@
   "hide-on-action": true,
   "text-empty": "Nenhuma notificação",
   "script-fail-notify": true,
+  "notification-visibility": {
+    "wildos-osd": {
+      "state": "transient",
+      "app-name": "^(Volume|Microfone|Brilho)$"
+    }
+  },
   "widgets": [
     "title",
     "dnd",
@@ -59,7 +65,7 @@
     },
     "volume": {
       "label": "Volume",
-      "show-per-app": false
+      "show-per-app": true
     },
     "buttons-grid": {
       "buttons-per-row": 2,
@@ -68,24 +74,35 @@
           "label": "󰂯  Bluetooth",
           "type": "toggle",
           "active": false,
-          "command": "sh -c 'if [[ $SWAYNC_TOGGLE_STATE == true ]]; then timeout 2 bluetoothctl power on >/dev/null 2>&1 || true; else timeout 2 bluetoothctl power off >/dev/null 2>&1 || true; fi'",
-          "update-command": "sh -c 'timeout 1 bluetoothctl show 2>/dev/null | grep -q \"Powered: yes\" && echo true || echo false'"
+          "command": "wildos-bluetooth toggle",
+          "update-command": "wildos-bluetooth status"
+        },
+        {
+          "label": "󰖔  Luz noturna",
+          "type": "toggle",
+          "active": false,
+          "command": "wildos-nightlight toggle",
+          "update-command": "wildos-nightlight status"
         },
         {
           "label": "󰸉  Wallpaper",
-          "command": "wildos-wallpaper-pick"
+          "command": "wildos-detach wallpaper-pick wildos-wallpaper-pick"
         },
         {
           "label": "󰉏  Ícones",
-          "command": "wildos-icon-picker"
+          "command": "wildos-detach icon-picker wildos-icon-picker"
         },
         {
           "label": "󰄀  Captura",
-          "command": "wildos-screenshot region"
+          "command": "wildos-detach screenshot wildos-screenshot region"
+        },
+        {
+          "label": "󰚩  Antigravity",
+          "command": "wildos-detach antigravity-web antigravity-web-open"
         },
         {
           "label": "󰐥  Desligar",
-          "command": "wildos-power-menu"
+          "command": "wildos-detach power-menu wildos-power-menu"
         }
       ]
     },

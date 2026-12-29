@@ -1,0 +1,42 @@
+--- a/src/modules/sni/item.cpp
++++ b/src/modules/sni/item.cpp
+@@ -20,6 +20,7 @@
+ #include <unordered_map>
+ 
+ #include "gdk/gdk.h"
++#include <gtk/gtk.h>
+ #include "modules/sni/host.hpp"
+ #include "modules/sni/icon_manager.hpp"
+ #include "util/css_class.hpp"
+@@ -873,7 +874,30 @@
+     // popping up an empty GTK menu.
+     if (gtk_menu != nullptr && hasMenuLayout()) {
+ #if GTK_CHECK_VERSION(3, 22, 0)
+-      gtk_menu->popup_at_pointer(reinterpret_cast<GdkEvent*>(ev));
++      // Wild OS: o menu abria ancorado no ponteiro (dentro da barra),
++      // sobrepondo a Waybar. Ancora na borda inferior da janela da barra
++      // para o menu flutuar logo abaixo dela.
++      auto bar_window = bar_.window.get_window();
++      if (bar_window) {
++        GdkWindow* rect_window = const_cast<GdkWindow*>(bar_window->gobj());
++        int tray_x = 0;
++        int tray_y = 0;
++        gtk_widget_translate_coordinates(
++            GTK_WIDGET(event_box.gobj()), GTK_WIDGET(bar_.window.gobj()), 0, 0, &tray_x, &tray_y);
++        // 8px de folga para o menu flutuar descolado da barra.
++        constexpr int kMenuGap = 8;
++        GdkRectangle anchor = {
++            tray_x + event_box.get_allocated_width() / 2,
++            gdk_window_get_height(rect_window) - 1 + kMenuGap,
++            1,
++            1,
++        };
++        gtk_menu_popup_at_rect(
++            GTK_MENU(gtk_menu->gobj()), rect_window, &anchor, GDK_GRAVITY_SOUTH_WEST,
++            GDK_GRAVITY_NORTH_WEST, reinterpret_cast<GdkEvent*>(ev));
++      } else {
++        gtk_menu->popup_at_pointer(reinterpret_cast<GdkEvent*>(ev));
++      }
+ #else
+       gtk_menu->popup(ev->button, ev->time);
+ #endif

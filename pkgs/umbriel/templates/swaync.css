@@ -3,6 +3,17 @@
   font-size: 13px;
 }
 
+/* O tema base do GTK/SwayNC desenha uma borda de 1px ao redor da janela de
+   notificações flutuantes (linha branca no topo/left/right). As janelas de
+   notificação/blank devem ser totalmente transparentes. */
+notificationwindow, blankwindow {
+  background: transparent;
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+  outline: none;
+}
+
 :root {
   --cc-bg: @BG_TRANS@;
   --noti-border-color: @BORDER@;
@@ -82,6 +93,7 @@
   -gtk-icon-size: 44px;
   border-radius: 12px;
   margin: 2px 10px 2px 0;
+  color: @ACCENT@;
 }
 
 .notification-row .notification-background .notification .notification-default-action .notification-content .app-icon {
@@ -114,6 +126,27 @@
   background: transparent;
 }
 
+/* Barra de progresso do OSD de volume/microfone/brilho */
+.notification-row .notification-background .notification .notification-default-action .notification-content progressbar {
+  margin-top: 8px;
+  border-radius: 999px;
+  color: @ACCENT@;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content progressbar trough {
+  background: @BG_HOVER@;
+  border: none;
+  border-radius: 999px;
+  min-height: 8px;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content progressbar progress {
+  background: @ACCENT@;
+  border: none;
+  border-radius: 999px;
+  min-height: 8px;
+}
+
 .notification-row .notification-background .notification .notification-default-action .notification-content .text-box .summary {
   font-size: 13px;
   font-weight: 600;
@@ -135,8 +168,7 @@
   background: @CARD_HOVER@;
 }
 
-.notification-row .notification-background .notification .notification-content .text-box .summary,
-.notification-row .notification-background .notification .notification-content .text-box .app-name {
+.notification-row .notification-background .notification .notification-content .text-box .summary {
   color: @FG@;
   font-weight: 600;
 }

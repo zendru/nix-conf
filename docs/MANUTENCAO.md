@@ -6,7 +6,7 @@ precisar de ajuste em atualizações e o roteiro seguro para atualizar o sistema
 ## Estrutura
 
 ```text
-flake.nix                    # inputs: nixpkgs, chaotic, nix-cachyos-eac, twintaillauncher
+flake.nix                    # inputs: nixpkgs, chaotic, nix-cachyos-eac, twintaillauncher, nixpkgs-libreoffice (pin)
 hosts/yuhw-pc/default.nix    # configuração da máquina, overlays e pacotes do sistema
 hosts/yuhw-pc/hardware-configuration.nix  # gerado; não editar à mão
 modules/boot/eac.nix         # kernel EAC/CachyOS e Secure Boot
@@ -57,8 +57,10 @@ pkgs/nix-package-browser/    # buscador Qt de pacotes (nixpkgs/chaotic/flakes)
    sudo nixos-rebuild build --flake .#yuhw-pc
    ```
 
-   O KWin com patch é compilado localmente quando a versão do KWin muda.
-   Isso leva cerca de 10–12 min nesta máquina; o resto costuma vir do cache.
+   Hoje o patch do KWin está desativado e o LibreOffice está fixado num
+   nixpkgs pinado (veja abaixo), então KWin/Plasma e LibreOffice vêm do cache
+   e o build costuma ser rápido. Se reativar o patch do KWin, ele volta a ser
+   compilado localmente (~10–12 min) quando a versão do KWin mudar.
 
 5. Ative e reinicie/logout quando houver mudança no KWin:
 
@@ -78,8 +80,12 @@ pkgs/nix-package-browser/    # buscador Qt de pacotes (nixpkgs/chaotic/flakes)
 ### Patch do KWin (blur + janela ativa / tela cheia)
 
 - Arquivo: `pkgs/kde/kwin-active-blur.patch`
-- Aplicado pelo overlay em `hosts/yuhw-pc/default.nix`
-  (`kdePackages.kwin.overrideAttrs`).
+- O overlay que aplica o patch em `hosts/yuhw-pc/default.nix`
+  (`kdePackages.kwin.overrideAttrs`) está **comentado/desativado** enquanto a
+  sessão principal é o Umbriel: assim o KWin/Plasma usa o binário cacheado
+  do nixpkgs e não compila (~10 min) a cada update. O Plasma continua
+  funcionando como fallback no SDDM, só sem o blur exclusivo da janela ativa.
+  Para reativar, descomente o bloco do overlay (e espere a compilação local).
 - O que ele faz:
   - `blur.cpp`: aplica blur na janela normal **ativa** mesmo quando o cliente
     não pede blur ao KWin; janelas inativas ficam só transparentes.
@@ -89,9 +95,9 @@ pkgs/nix-package-browser/    # buscador Qt de pacotes (nixpkgs/chaotic/flakes)
   pode não aplicar. O build falha antes de ativar; o sistema atual não quebra.
   Para atualizar o patch: ajuste o diff contra o novo source do KWin e valide
   com o build do KWin (o mesmo comando do rebuild já valida).
-- Emergência: remova o bloco do overlay `kdePackages = ... kwin ...` em
-  `hosts/yuhw-pc/default.nix` (ou desative `blurEnabled=false` em
-  `~/.config/kwinrc`). O KWin volta ao pacote padrão do nixpkgs.
+- Emergência: mantenha o bloco do overlay `kdePackages = ... kwin ...`
+  comentado em `hosts/yuhw-pc/default.nix` (ou desative `blurEnabled=false` em
+  `~/.config/kwinrc`). O KWin fica no pacote padrão do nixpkgs.
 
 ### GPU primária do KWin
 
@@ -163,10 +169,28 @@ em `modules/desktop/umbriel.nix`).
     KDE (`~/.local/share/color-schemes/WildOSPywal.colors` + `kdeglobals`),
     Umbriel (`~/.config/umbriel/colors.toml`) e o tema de ícones
     `~/.local/share/icons/WildOS-Breeze` (Breeze recolorido com o accent).
-  - Em troca de wallpaper (`wildos-wallpaper-pick` / `wildos-theme --force`),
-    o tema recarrega a Waybar com `SIGUSR2` (sem matar o processo, preservando
-    os ícones SNI), aplica o CSS do SwayNC com `swaync-client -rs` e reinicia
+  - Em troca de wallpaper (`wildos-wallpaper-pick`), o picker grava
+    `~/.config/wildos/wallpaper` e aplica o `swaybg` **primeiro**, em um
+    serviço systemd transiente próprio (`wildos-detach` + `wildos-wallpaper`);
+    o `wildos-wallpaper` encerra instâncias antigas tanto de `swaybg` quanto
+    de `.swaybg-wrapped` (wrapper do Nix) antes de subir a nova. Só depois
+    roda o `wildos-theme --force`, que gera as cores (a recolorização dos
+    ~5.323 SVGs do `WildOS-Breeze` roda em paralelo via `xargs -P`), recarrega
+    a Waybar com `SIGUSR2` (sem matar o processo, preservando os ícones SNI),
+    aplica o CSS do SwayNC com `swaync-client -rs` e reinicia
     `xdg-desktop-portal-gtk.service` para os diálogos GTK/Electron.
+  - As miniaturas do picker ficam em `~/.cache/wildos/wallpaper-thumbs` com
+    nome em hash do caminho relativo (aceita vírgula/pipe/espaços no nome do
+    arquivo sem quebrar o `icon` do rofi).
+- **Bloqueio de tela (`wildos-lock`)**
+  - `wildos-idle` (15 min), `before-sleep`, o menu de energia e os atalhos
+    `Mod+Ctrl+L` / `Mod+Shift+L` chamam `wildos-lock` em vez de `swaylock`
+    direto.
+  - Ele usa o wallpaper atual (`~/.config/wildos/wallpaper`, com fallback
+    Plasma/SDDM) e as cores do pywal (`~/.cache/wal/colors.json`) no anel,
+    texto e layout; o indicador fica sempre visível e centralizado em cada
+    monitor, com layout do teclado (`--show-keyboard-layout`) e contagem de
+    tentativas erradas.
 - **Waybar, SwayNC e bandeja**
   - `wildos-waybar` inicia a Waybar como filho em background e, ao reiniciar,
     salva os itens `RegisteredStatusNotifierItems` do
@@ -175,10 +199,34 @@ em `modules/desktop/umbriel.nix`).
     nix-updater somem da tray). Precisa de `pkgs.systemd` (`busctl`) nos
     `runtimeInputs`.
   - Reinicie Waybar/SwayNC manualmente com
-    `umbriel msg spawn wildos-waybar` / `umbriel msg spawn wildos-swaync`
-    para ficarem no scope do Umbriel, nunca a partir de um shell temporário.
-  - O SwayNC usa o config próprio em `/etc/xdg/wildos/swaync-config.json` via
-    `wildos-swaync`; o `swaync.service` padrão do usuário não deve subir.
+    `umbriel msg spawn wildos-waybar` / `umbriel msg spawn wildos-swaync`.
+  - O SwayNC usa o config próprio em `/etc/xdg/wildos/swaync-config.json` e o
+    CSS do pywal em `~/.config/wildos/swaync.css` (fallback
+    `/etc/xdg/wildos/swaync.css`). O `systemd.user.services.swaync` em
+    `modules/desktop/umbriel.nix` sobrescreve o unit do pacote e executa
+    `wildos-swaync --daemon`; assim tanto o autostart quanto a ativação via
+    D-Bus (ex.: `swaync-client -swb` da Waybar) sempre carregam o tema Wild OS,
+    em vez de o `swaync.service` padrão subir sem argumentos. O comando sem
+    `--daemon` apenas faz `systemctl --user start swaync.service`.
+  - Os botões do painel usam `wildos-detach <nome> <comando>`, que inicia um
+    serviço transiente de usuário fora do cgroup do `swaync.service`; assim
+    um crash/restart do SwayNC não mata picker, tema nem `swaybg`. O toggle
+    de Bluetooth usa `wildos-bluetooth toggle|status` (evita `sh -c` com
+    aspas aninhadas no JSON do SwayNC, que gerava `EOF inesperado`).
+  - O CSS do SwayNC zera fundo/borda/sombra de `notificationwindow` e
+    `blankwindow` (senão o tema GTK base desenhava uma linha de 1px ao redor
+    da janela de notificações flutuantes, aparecendo no topo ao chegar uma
+    notificação). O menu de contexto da bandeja (SNI) é estilizado em
+    `#tray menu`/`menuitem` em `waybar-style.css` (cantos arredondados de
+    20px, cores do pywal; a janela popup do GtkMenu também é deixada
+    transparente para os cantos não ficarem quadrados) e posicionado 8px
+    abaixo da barra (descolado, flutuando) pelo patch
+    `pkgs/waybar/tray-menu-below-bar.patch` (antes o GTK ancorava o menu no
+    ponteiro, dentro da barra).
+  - O `wildos-theme` grava `~/.config/wildos/theme.templates` com o hash dos
+    `.in` instalados; se um rebuild mudar os templates, o `--ensure` do boot
+    regenera `waybar.css`, `rofi.rasi` e `swaync.css` mesmo com o wallpaper
+    inalterado (sem rodar `wal` de novo).
 - **KWallet/Chrome**
   - O portal do Umbriel usa `org.freedesktop.impl.portal.Secret = [ "kwallet" ]`
     (veja `modules/desktop/umbriel.nix`) e o autostart chama
@@ -199,14 +247,28 @@ em `modules/desktop/umbriel.nix`).
     como fallback; ajuste em `pkgs/umbriel/` (config, templates ou scripts)
     não afeta o boot. Erros de sintaxe nos scripts são pegos no build pelo
     shellcheck.
-  - O patch do KWin só é usado no Plasma, mas o Plasma faz parte do closure:
-    se o patch parar de aplicar num update do KWin, o rebuild inteiro falha
-    antes de ativar (veja a seção do patch do KWin acima).
+  - O patch do KWin está desativado hoje (overlay comentado em
+    `hosts/yuhw-pc/default.nix`). Se for reativado, lembre que o Plasma faz
+    parte do closure: se o patch parar de aplicar num update do KWin, o
+    rebuild inteiro falha antes de ativar (veja a seção do patch do KWin).
 
 ### Overlays do nixpkgs em `hosts/yuhw-pc/default.nix`
 
 - `desktop-entry-lib`: corrige `TryExec` para AppImages (Gear Lever).
 - `python314.clang`: usa libclang do LLVM 21 para mupdf 1.28.5.
+- `libreoffice-qt`: vem do input `nixpkgs-libreoffice` em `flake.nix`, um
+  nixpkgs pinado numa revisão específica (hoje `c4761e97`, de 2026-12-28) em
+  vez do unstable. Isso evita compilar a suíte inteira (~3 h) quando o
+  unstable muda Qt/KDE/boost/etc. antes de o cache do Hydra ter a nova versão.
+  Para atualizar o LibreOffice no futuro, troque manualmente a revisão em
+  `flake.nix` (o `nix flake update` não move esse pin) e confira se o pacote
+  está no cache antes de rebuildar. O `follows` do nixpkgs principal é
+  omitido de propósito; com o tempo o LibreOffice pode carregar versões
+  próprias de algumas bibliotecas, mas todas vindas do cache.
+- `waybar`: aplica `pkgs/waybar/tray-menu-below-bar.patch`, que ancora o menu
+  da bandeja (SNI) na borda inferior da barra em vez do ponteiro. Compila só a
+  Waybar (pacote pequeno); se um update do nixpkgs mexer em
+  `src/modules/sni/item.cpp`, ajuste/remova o patch.
 - Se o nixpkgs corrigir upstream ou mudar esses arquivos, o `postPatch` pode
   falhar. É só remover o override correspondente ou ajustar o patch.
 
@@ -239,7 +301,8 @@ reinstalar o sistema ou perder o home, recrie (ou regenere, onde indicado):
   - `~/.config/wildos/wallpaper` (wallpaper escolhido), `theme.wallpaper`,
     `waybar.css`, `rofi.rasi`, `swaync.css` (gerados pelo `wildos-theme`),
     `icon-theme` (escolha do seletor de ícones) e
-    `~/.cache/wildos/wallpaper-thumbs` (miniaturas do picker).
+    `~/.cache/wildos/wallpaper-thumbs` (miniaturas do picker, nomeadas por
+    hash do caminho relativo do wallpaper).
   - `~/.cache/wal/colors.json` (paleta do pywal).
   - `~/.config/umbriel/colors.toml` (cores do próprio Umbriel, gerada pelo
     `wildos-theme` e incluída pelo `config.toml` via `[include.optional]`).

@@ -88,17 +88,35 @@
           };
         };
       })
-      # Wild OS Glass: blur no KWin só na janela ativa (janelas inativas
-      # continuam apenas transparentes).
+      # LibreOffice congelado no nixpkgs pinado em flake.nix (nixpkgs-libreoffice):
+      # usa sempre o pacote já cacheado, sem recompilar a cada update do unstable.
       (final: prev: {
-        kdePackages = prev.kdePackages.overrideScope (
-          kself: ksuper: {
-            kwin = ksuper.kwin.overrideAttrs (old: {
-              patches = (old.patches or [ ]) ++ [ ../../pkgs/kde/kwin-active-blur.patch ];
-            });
-          }
-        );
+        libreoffice-qt = inputs.nixpkgs-libreoffice.legacyPackages.x86_64-linux.libreoffice-qt;
       })
+      # Waybar: o menu de contexto da bandeja (SNI) abria ancorado no ponteiro,
+      # dentro da barra; o patch ancora na borda inferior da barra para o menu
+      # flutuar abaixo dela. Compila apenas a Waybar (pacote pequeno).
+      (final: prev: {
+        waybar = prev.waybar.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../../pkgs/waybar/tray-menu-below-bar.patch ];
+        });
+      })
+      # Wild OS Glass (blur no KWin só na janela ativa) DESATIVADO enquanto a
+      # sessão principal é o Umbriel: sem o patch, o KWin/Plasma usa o pacote
+      # binário do cache do nixpkgs e deixa de compilar (~10 min) a cada
+      # atualização do KWin. O Plasma continua funcionando como fallback no
+      # SDDM (sem o blur exclusivo da janela ativa). Para reativar, descomente
+      # o overlay abaixo (o patch continua em pkgs/kde/kwin-active-blur.patch):
+      #
+      # (final: prev: {
+      #   kdePackages = prev.kdePackages.overrideScope (
+      #     kself: ksuper: {
+      #       kwin = ksuper.kwin.overrideAttrs (old: {
+      #         patches = (old.patches or [ ]) ++ [ ../../pkgs/kde/kwin-active-blur.patch ];
+      #       });
+      #     }
+      #   );
+      # })
     ];
     config = {
       allowUnfree = true;
@@ -309,6 +327,53 @@
     qbittorrent
     localsend
     keepassxc
+    gemini-cli
+    antigravity-cli
+    (pkgs.writeShellApplication {
+      name = "antigravity-web-open";
+      runtimeInputs = with pkgs; [
+        coreutils
+        gnugrep
+        systemd
+        xdg-utils
+      ];
+      text = ''
+        if ! systemctl --user is-active --quiet antigravity-web.service; then
+          systemctl --user start antigravity-web.service
+        fi
+
+        url=""
+        for _ in $(seq 1 40); do
+          inv="$(systemctl --user show -p InvocationID --value antigravity-web.service 2>/dev/null || true)"
+          if [ -n "$inv" ]; then
+            url="$(journalctl --user "_SYSTEMD_INVOCATION_ID=$inv" --no-pager -o cat 2>/dev/null \
+              | grep -oE 'http://localhost:[0-9]+/#t=[0-9a-f]+' | tail -n 1 || true)"
+          fi
+          [ -n "$url" ] && break
+          sleep 0.25
+        done
+
+        if [ -z "$url" ]; then
+          echo "Não foi possível obter a URL do antigravity-web.service." >&2
+          exit 1
+        fi
+
+        if [ "''${1:-}" = "--print" ]; then
+          printf '%s\n' "$url"
+        else
+          exec xdg-open "$url"
+        fi
+      '';
+    })
+    (pkgs.makeDesktopItem {
+      name = "antigravity-web";
+      desktopName = "Antigravity Web";
+      comment = "Abre a interface web do Antigravity (nix-conf) no navegador";
+      exec = "antigravity-web-open";
+      icon = "applications-internet";
+      categories = [ "Development" ];
+      terminal = false;
+    })
 
     # GUI do Tailscale (troca de conta/tailnet, exit nodes, bandeja)
     ktailctl
@@ -337,6 +402,25 @@
     ventoy
     woeusb-ng
   ];
+
+  # Antigravity CLI web UI (--hub) sempre ativa em localhost:4400 na pasta nix-conf.
+  # Fica só em loopback (sem porta no firewall) porque cada início gera um token
+  # de acesso (#t=...) impresso no journal; use `antigravity-web-open` ou o atalho
+  # "Antigravity Web" no menu para abrir direto com o token atual.
+  systemd.user.services.antigravity-web = {
+    description = "Antigravity CLI web server (nix-conf)";
+    wantedBy = [ "default.target" ];
+    path = [
+      "/run/current-system/sw"
+      "/run/wrappers"
+    ];
+    serviceConfig = {
+      WorkingDirectory = "/home/Yuhw/nix-conf";
+      ExecStart = "${pkgs.antigravity-cli}/bin/agy --hub --hub-port 4400 --add-dir /home/Yuhw/nix-conf";
+      Restart = "always";
+      RestartSec = 3;
+    };
+  };
 
   # OpenCode web/API sempre ativo, inclusive sem sessão gráfica aberta.
   # O Caddy expõe a porta 4096 e remove o desafio Basic Auth que fazia o
