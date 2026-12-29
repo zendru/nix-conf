@@ -1,0 +1,161 @@
+* {
+    bg: @BG_TRANS@;
+    bg-alt: @BG_ALT_TRANS@;
+    bg-hover: @BG_HOVER@;
+    fg: @FG@;
+    fg-dim: @FG_DIM@;
+    accent: @ACCENT@;
+    accent-fg: @ACCENT_FG@;
+    urgent: @URGENT@;
+    border: @FG_DIM@;
+
+    /* Cores padrão dos estados do tema base do rofi (o estado normal usa
+       normal-background; sem isso o rofi mantém o branco/creme padrão). */
+    background: @BG_TRANS@;
+    foreground: @FG@;
+    background-color: @BG_TRANS@;
+    text-color: @FG@;
+    border-color: @BORDER@;
+    normal-background: transparent;
+    normal-foreground: @FG@;
+    selected-normal-background: @ACCENT@;
+    selected-normal-foreground: @ACCENT_FG@;
+    active-background: transparent;
+    active-foreground: @ACCENT@;
+    selected-active-background: @ACCENT@;
+    selected-active-foreground: @ACCENT_FG@;
+    urgent-background: transparent;
+    urgent-foreground: @URGENT@;
+    selected-urgent-background: @ACCENT@;
+    selected-urgent-foreground: @ACCENT_FG@;
+    alternate-normal-background: transparent;
+    alternate-normal-foreground: @FG@;
+    alternate-active-background: transparent;
+    alternate-active-foreground: @ACCENT@;
+    alternate-urgent-background: transparent;
+    alternate-urgent-foreground: @URGENT@;
+    lightbg: @FG@;
+    lightfg: @FG_DIM@;
+    separatorcolor: @BORDER@;
+
+    margin: 0px;
+    padding: 0px;
+    spacing: 0px;
+    border-radius: 16px;
+}
+
+window {
+    width: 720px;
+    background-color: @bg;
+    border: 2px solid;
+    border-color: @border;
+    border-radius: 18px;
+    padding: 14px;
+}
+
+mainbox {
+    background-color: transparent;
+    spacing: 10px;
+    children: [ inputbar, listview, mode-switcher ];
+}
+
+inputbar {
+    background-color: @bg-alt;
+    border: 2px solid;
+    border-color: @border;
+    border-radius: 12px;
+    padding: 8px 14px;
+    spacing: 10px;
+    children: [ prompt, entry ];
+}
+
+prompt {
+    background-color: transparent;
+    text-color: @accent;
+    font-weight: 600;
+}
+
+entry {
+    background-color: transparent;
+    placeholder: "Digite para buscar…";
+    text-color: @fg;
+}
+
+listview {
+    background-color: transparent;
+    text-color: @fg;
+    lines: 8;
+    columns: 1;
+    spacing: 4px;
+    scrollbar: false;
+    fixed-height: false;
+    padding: 4px 0px;
+}
+
+element {
+    padding: 9px 14px;
+    border-radius: 12px;
+    background-color: transparent;
+    spacing: 12px;
+    children: [ element-icon, element-text ];
+}
+
+element normal.normal,
+element alternate.normal {
+    background-color: transparent;
+    text-color: @fg;
+}
+
+element selected {
+    background-color: @accent;
+    text-color: @accent-fg;
+}
+
+element-text {
+    background-color: transparent;
+    vertical-align: 0.5;
+    text-color: @fg;
+}
+
+element-text selected {
+    background-color: transparent;
+    text-color: @accent-fg;
+    font-weight: 600;
+}
+
+element-icon {
+    size: 24px;
+    background-color: transparent;
+}
+
+mode-switcher {
+    background-color: transparent;
+    spacing: 8px;
+    margin: 4px 0px 0px 0px;
+}
+
+button {
+    padding: 6px 14px;
+    border-radius: 999px;
+    background-color: @bg-alt;
+    border: 2px solid;
+    border-color: @border;
+    text-color: @fg-dim;
+}
+
+button selected {
+    background-color: @accent;
+    border-color: @accent;
+    text-color: @accent-fg;
+}
+
+message {
+    background-color: transparent;
+    padding: 8px;
+    text-color: @fg;
+}
+
+textbox {
+    background-color: transparent;
+    text-color: @fg;
+}

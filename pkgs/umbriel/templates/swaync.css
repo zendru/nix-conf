@@ -1,0 +1,341 @@
+* {
+  font-family: "JetBrainsMono Nerd Font Propo", "Noto Sans", sans-serif;
+  font-size: 13px;
+}
+
+:root {
+  --cc-bg: @BG_TRANS@;
+  --noti-border-color: @BORDER@;
+  --noti-bg-darker: @BG@;
+  --noti-bg-hover: @CARD_HOVER@;
+  --noti-bg-focus: @ACCENT_SOFT@;
+  --noti-close-bg: @CARD_HOVER@;
+  --noti-close-bg-hover: @URGENT@;
+  --text-color: @FG@;
+  --text-color-disabled: @FG_DIM@;
+  --bg-selected: @ACCENT@;
+  --border-radius: 18px;
+  --notification-icon-size: 44px;
+  --notification-app-icon-size: 22px;
+  --notification-group-icon-size: 22px;
+  --font-size-body: 13px;
+  --font-size-summary: 13px;
+}
+
+.control-center {
+  background: @BG_TRANS@;
+  border: 1px solid @ACCENT_BORDER@;
+  border-radius: 24px;
+  padding: 16px;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55);
+}
+
+.control-center .control-center-list {
+  background: transparent;
+}
+
+.control-center .control-center-list-placeholder {
+  color: @FG_MUTED@;
+  padding: 18px;
+}
+
+.floating-notifications .notification,
+.control-center .control-center-list .notification,
+.notification-row .notification-background .notification {
+  background: @ACCENT_SOFT@;
+  border: 1px solid @ACCENT_BORDER@;
+  border-radius: 18px;
+  color: @FG@;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+}
+
+.floating-notifications .notification {
+  margin: 8px 16px;
+}
+
+.notification-group,
+.notification-row {
+  background: transparent;
+  border-radius: 18px;
+}
+
+.notification-group:focus,
+.notification-row:focus,
+.notification-row:focus-within {
+  background: transparent;
+}
+
+.notification-row .notification-background {
+  padding: 6px 0;
+}
+
+.notification-row .notification-background .notification:hover {
+  background: @CARD_HOVER@;
+}
+
+.notification-row .notification-background .notification .notification-default-action {
+  padding: 10px 12px;
+  border-radius: 18px;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .image {
+  -gtk-icon-size: 44px;
+  border-radius: 12px;
+  margin: 2px 10px 2px 0;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .app-icon {
+  -gtk-icon-size: 22px;
+  margin: 0 8px 0 0;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .text-box .app-name {
+  font-size: 11px;
+  font-weight: 500;
+  color: @ACCENT@;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .text-box .time {
+  font-size: 11px;
+  font-weight: 500;
+  color: @FG_MUTED@;
+  margin-right: 22px;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .text-box .body {
+  font-size: 13px;
+  font-weight: 400;
+  color: @FG_MUTED@;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .body-image {
+  border-radius: 12px;
+  margin-top: 6px;
+  background: transparent;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .text-box .summary {
+  font-size: 13px;
+  font-weight: 600;
+  color: @FG@;
+}
+
+.notification-row .notification-background .notification.critical {
+  border-color: @URGENT@;
+}
+
+.notification-row .notification-background .notification .notification-default-action,
+.control-center .control-center-list .notification .notification-default-action {
+  color: @FG@;
+  background: transparent;
+}
+
+.notification-row .notification-background .notification .notification-default-action:hover,
+.control-center .control-center-list .notification .notification-default-action:hover {
+  background: @CARD_HOVER@;
+}
+
+.notification-row .notification-background .notification .notification-content .text-box .summary,
+.notification-row .notification-background .notification .notification-content .text-box .app-name {
+  color: @FG@;
+  font-weight: 600;
+}
+
+.notification-row .notification-background .notification .notification-content .text-box .body {
+  color: @FG_MUTED@;
+}
+
+.close-button {
+  background: @CARD_HOVER@;
+  color: @FG@;
+  border: none;
+  border-radius: 999px;
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.close-button:hover {
+  background: @URGENT@;
+  color: @ACCENT_FG@;
+}
+
+.widget {
+  margin: 6px 4px;
+}
+
+.widget-title {
+  padding: 4px 0 2px 0;
+}
+
+.widget-title > label {
+  color: @FG@;
+  font-size: 15px;
+  font-weight: 600;
+  min-height: 24px;
+  padding: 3px 0;
+}
+
+.widget-title > button {
+  background: @ACCENT_SOFT@;
+  color: @ACCENT@;
+  border: 1px solid @ACCENT_BORDER@;
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+
+.widget-title > button:hover {
+  background: @ACCENT@;
+  color: @ACCENT_FG@;
+  border-color: @ACCENT@;
+}
+
+.widget-dnd label {
+  color: @FG@;
+}
+
+.widget-dnd switch {
+  background: @BG_HOVER@;
+  border-radius: 999px;
+}
+
+.widget-dnd switch:checked {
+  background: @ACCENT@;
+}
+
+.widget-dnd switch slider {
+  background: @FG@;
+  border-radius: 999px;
+}
+
+.widget-mpris {
+  background: @CARD_BG@;
+  border: 1px solid @ACCENT_BORDER_SOFT@;
+  border-radius: 16px;
+  padding: 8px;
+}
+
+.widget-mpris .widget-mpris-title {
+  color: @FG@;
+  font-weight: 600;
+}
+
+.widget-mpris .widget-mpris-subtitle {
+  color: @FG_MUTED@;
+}
+
+.widget-mpris .widget-mpris-overlay button:hover,
+.widget-mpris > box > button:hover {
+  background: @ACCENT_SOFT@;
+  color: @ACCENT@;
+}
+
+.widget-volume {
+  background: @CARD_BG@;
+  border: 1px solid @ACCENT_BORDER_SOFT@;
+  border-radius: 16px;
+  padding: 8px 12px;
+}
+
+.widget-volume row image {
+  color: @ACCENT@;
+}
+
+.widget-volume scale highlight {
+  background: @ACCENT@;
+}
+
+.widget-volume scale trough {
+  background: @BG_HOVER@;
+}
+
+.per-app-volume {
+  background: transparent;
+  color: @FG@;
+}
+
+.widget-buttons-grid {
+  background: transparent;
+  padding: 2px;
+}
+
+.widget-volume {
+  border-radius: 999px;
+  padding: 8px 18px;
+}
+
+/* O tema GTK (libadwaita) pinta o flowboxchild no hover com raio 9px,
+   criando um retângulo quadrado atrás da pill. Zeramos isso. */
+.widget-buttons-grid flowbox {
+  background: transparent;
+  padding: 0;
+}
+
+.widget-buttons-grid flowboxchild {
+  background: transparent;
+  border-radius: 999px;
+  padding: 3px 2px;
+  margin: 0;
+  outline: none;
+}
+
+.widget-buttons-grid flowboxchild:hover,
+.widget-buttons-grid flowboxchild:active,
+.widget-buttons-grid flowboxchild:focus,
+.widget-buttons-grid flowboxchild:focus-visible,
+.widget-buttons-grid flowboxchild:selected {
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+.widget-buttons-grid flowboxchild > button {
+  background: @CARD_BG@;
+  border: 1px solid @ACCENT_BORDER_SOFT@;
+  border-radius: 999px;
+  color: @FG@;
+  padding: 10px 16px;
+  min-height: 40px;
+  min-width: 160px;
+  font-size: 13px;
+  font-weight: 500;
+  outline: none;
+}
+
+.widget-buttons-grid flowboxchild > button:hover {
+  background: @CARD_HOVER@;
+  border-color: @ACCENT_BORDER@;
+  color: @ACCENT@;
+}
+
+.widget-buttons-grid flowboxchild > button.toggle:checked,
+.widget-buttons-grid flowboxchild > button.active {
+  background: @ACCENT@;
+  border-color: @ACCENT@;
+  color: @ACCENT_FG@;
+}
+
+.widget-buttons-grid flowboxchild > button.toggle:checked:hover,
+.widget-buttons-grid flowboxchild > button.active:hover {
+  background: @ACCENT@;
+  border-color: @ACCENT@;
+  color: @ACCENT_FG@;
+}
+
+.widget-inhibitors > label {
+  color: @FG@;
+}
+
+.widget-inhibitors > button {
+  background: @BG_ALT_TRANS@;
+  border: 1px solid @BORDER@;
+  border-radius: 999px;
+  color: @FG@;
+  padding: 4px 12px;
+}
+
+.widget-calendar {
+  background: @BG_ALT_TRANS@;
+  border: 1px solid @BORDER@;
+  border-radius: 14px;
+  color: @FG@;
+}

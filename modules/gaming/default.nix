@@ -13,6 +13,54 @@ let
     kcgroups-dmemcg = kcgroupsDmemcg;
   };
 
+  # Segura o perfil performance do PPD enquanto o GameMode estiver ativo.
+  # Usa um hold do PPD (via powerprofilesctl launch) em vez de "set": assim
+  # o perfil escolhido manualmente/por game-performance é preservado quando
+  # o jogo fecha, e holds simultâneos (GameMode + game-performance) não se
+  # atrapalham.
+  wildosPerfHold = pkgs.writeShellApplication {
+    name = "wildos-perf-hold";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.procps
+      pkgs.power-profiles-daemon
+    ];
+    text = ''
+      state_dir="''${XDG_RUNTIME_DIR:-/tmp}/wildos"
+      pidfile="$state_dir/gamemode-hold.pid"
+      mkdir -p "$state_dir"
+
+      stop_hold() {
+        if [ -r "$pidfile" ]; then
+          local pid
+          pid="$(cat "$pidfile")"
+          if kill -0 "$pid" 2>/dev/null; then
+            pkill -TERM -P "$pid" 2>/dev/null || true
+            kill -TERM "$pid" 2>/dev/null || true
+          fi
+          rm -f "$pidfile"
+        fi
+      }
+
+      start_hold() {
+        stop_hold
+        # Sem perfil performance (ex.: acpi-cpufreq) não há o que segurar.
+        if [[ "$(powerprofilesctl list 2>/dev/null)" != *performance:* ]]; then
+          exit 0
+        fi
+        nohup powerprofilesctl launch -p performance -r "GameMode" \
+          -- sleep infinity >/dev/null 2>&1 &
+        echo $! > "$pidfile"
+      }
+
+      case "''${1:-}" in
+        start) start_hold ;;
+        stop) stop_hold ;;
+        *) echo "Uso: wildos-perf-hold {start|stop}" >&2; exit 2 ;;
+      esac
+    '';
+  };
+
   # O Clang 23 passou a tratar -Wincompatible-pointer-types como erro por
   # padrão; o configure do gnustep-base (dependência do Bottles) testa
   # -fconstant-string-class com código que gera esse aviso.
@@ -219,15 +267,11 @@ in
   programs.gamemode = {
     enable = true;
     settings = {
-      general = {
-        desiredgov = "performance";
-        defaultgov = "powersave";
-      };
+      # O PPD controla governor/EPP (amd-pstate-epp); não deixamos o GameMode
+      # mexer no governor por fora, para não brigar com o perfil manual.
       custom = {
-        # O amd-pstate-epp não restaura o EPP sozinho ao sair do GameMode;
-        # trocar o perfil do PPD restaura governor, EPP e o modo do scx_lavd.
-        start = "${pkgs.power-profiles-daemon}/bin/powerprofilesctl set performance";
-        end = "${pkgs.power-profiles-daemon}/bin/powerprofilesctl set balanced";
+        start = "${wildosPerfHold}/bin/wildos-perf-hold start";
+        end = "${wildosPerfHold}/bin/wildos-perf-hold stop";
       };
     };
   };
@@ -254,6 +298,7 @@ in
     mangohud
     vkbasalt
     gamePerformance
+    wildosPerfHold
     libnotify
     gravarIniciar
     gravarParar

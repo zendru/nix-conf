@@ -12,6 +12,7 @@
     ../../modules/boot/eac.nix
     ../../modules/boot/vfio.nix
     ../../modules/desktop/kde.nix
+    ../../modules/desktop/umbriel.nix
     ../../modules/gaming
     ../../modules/apps/nix-updater.nix
     ../../modules/apps/nix-package-browser.nix
@@ -291,7 +292,7 @@
     mission-center
 
     # Desktop / apps
-    google-chrome
+    (google-chrome.override { commandLineArgs = "--password-store=kwallet6"; })
     vscode
     opencode
     opencode-desktop

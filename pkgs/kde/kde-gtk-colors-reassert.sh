@@ -1,5 +1,11 @@
 set -euo pipefail
 
+# Só faz sentido na sessão Plasma/KWin; no Sway quem cuida das cores é o
+# sway-theme (pywal).
+if ! pgrep -u "${USER:-$(id -un)}" -f 'bin/kwin_wayland' >/dev/null 2>&1; then
+  exit 0
+fi
+
 mkdir -p "$HOME/.config/gtk-3.0" "$HOME/.config/gtk-4.0"
 /run/current-system/sw/bin/kde-material-you-gtk >/dev/null 2>&1 || true
 

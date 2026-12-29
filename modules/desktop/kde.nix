@@ -20,6 +20,7 @@ let
       coreutils
       gnugrep
       inotify-tools
+      procps
     ];
     text = builtins.readFile ../../pkgs/kde/kde-gtk-colors-reassert.sh;
   };
@@ -88,7 +89,8 @@ in
     after = [ "graphical-session.target" ];
     serviceConfig = {
       ExecStart = "${gtkColorsReassert}/bin/kde-gtk-colors-reassert";
-      Restart = "always";
+      # No Sway/Umbriel o script sai com 0; não deve ficar reiniciando.
+      Restart = "on-failure";
       RestartSec = 2;
     };
   };

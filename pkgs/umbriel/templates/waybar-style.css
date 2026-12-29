@@ -1,0 +1,248 @@
+* {
+  font-family: "JetBrainsMono Nerd Font Propo", "Noto Sans", sans-serif;
+  font-size: 12px;
+  border: none;
+  min-height: 0;
+}
+
+window#waybar {
+  background: @BG_TRANS@;
+  color: @FG@;
+  border: 1px solid @ACCENT_BORDER_SOFT@;
+  border-radius: 14px;
+}
+
+window#waybar.hidden {
+  opacity: 0.2;
+}
+
+tooltip {
+  background: @BG_ALT_TRANS@;
+  border: 1px solid @ACCENT_BORDER@;
+  border-radius: 12px;
+}
+
+tooltip label {
+  color: @FG@;
+  padding: 5px 7px;
+  font-size: 12px;
+}
+
+.modules-left,
+.modules-center,
+.modules-right {
+  padding: 0 4px;
+}
+
+#workspaces button {
+  min-height: 18px;
+  padding: 0 6px;
+  margin: 4px 1px;
+  border-radius: 999px;
+  color: @FG@;
+  background: transparent;
+  transition: all 150ms ease;
+}
+
+#workspaces button:hover {
+  background: @ACCENT_SOFT@;
+  color: @FG@;
+}
+
+#workspaces button.focused,
+#workspaces button.active {
+  background: @ACCENT@;
+  color: @ACCENT_FG@;
+  font-weight: 600;
+}
+
+#workspaces button.urgent {
+  background: @URGENT@;
+  color: @ACCENT_FG@;
+}
+
+#window,
+#clock,
+#custom-cpu,
+#memory,
+#disk,
+#pulseaudio,
+#network,
+#idle_inhibitor,
+#tray,
+#custom-media,
+#custom-perf,
+#gamemode,
+#custom-gpus,
+#custom-cputemp,
+#custom-launcher,
+#custom-terminal,
+#custom-files,
+#custom-notification {
+  min-height: 24px;
+  padding: 0 9px;
+  margin: 3px 2px;
+  border-radius: 999px;
+  background: @MODULE_BG@;
+  color: @FG@;
+}
+
+#window {
+  color: @FG@;
+  font-weight: 500;
+}
+
+window#waybar.empty #window,
+#window.empty {
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+  border: none;
+}
+
+#custom-launcher,
+#custom-terminal,
+#custom-files {
+  min-width: 24px;
+  padding: 0;
+  font-size: 14px;
+}
+
+#custom-launcher label,
+#custom-terminal label,
+#custom-files label {
+  padding: 0;
+  margin: 0;
+}
+
+#custom-launcher {
+  color: @ACCENT@;
+}
+
+#custom-terminal {
+  color: @GREEN@;
+}
+
+#custom-files {
+  color: @CYAN@;
+}
+
+#gamemode {
+  background: @URGENT_TRANS@;
+  color: @URGENT@;
+}
+
+#custom-media {
+  color: @ACCENT@;
+}
+
+#custom-media.paused {
+  color: @FG_DIM@;
+  background: @MODULE_BG@;
+}
+
+#custom-media.stopped {
+  background: transparent;
+  padding: 0;
+  margin: 0;
+}
+
+#custom-perf.performance {
+  background: @URGENT_TRANS@;
+  color: @URGENT@;
+}
+
+#custom-perf.balanced {
+  background: @ACCENT_SOFT@;
+  color: @ACCENT@;
+}
+
+#custom-perf.power-saver {
+  background: @GREEN_TRANS@;
+  color: @GREEN@;
+}
+
+#custom-gpus {
+  color: @CYAN@;
+}
+
+#custom-cpu {
+  color: @YELLOW@;
+}
+
+#custom-cputemp {
+  color: @GREEN@;
+}
+
+#custom-cputemp.warning {
+  color: @YELLOW@;
+}
+
+#custom-cputemp.critical {
+  color: @URGENT@;
+}
+
+#memory {
+  color: @MEM@;
+}
+
+#disk {
+  color: @PURPLE@;
+}
+
+#pulseaudio {
+  color: @ACCENT@;
+}
+
+#pulseaudio.muted {
+  color: @MUTED@;
+}
+
+#network {
+  color: @GREEN@;
+}
+
+#network.disconnected {
+  color: @URGENT@;
+}
+
+#idle_inhibitor {
+  min-height: 18px;
+  padding: 0 6px;
+  margin: 4px 2px;
+  color: @FG_DIM@;
+}
+
+#idle_inhibitor.activated {
+  background: @ACCENT@;
+  color: @ACCENT_FG@;
+}
+
+#tray {
+  padding: 0 6px;
+}
+
+#tray > .passive {
+  -gtk-icon-effect: dim;
+}
+
+#clock {
+  color: @FG@;
+  font-weight: 600;
+}
+
+#custom-notification {
+  color: @ACCENT@;
+  padding: 0 8px;
+}
+
+#custom-notification:hover {
+  background: @ACCENT_SOFT@;
+}
+
+#custom-notification.dnd-none,
+#custom-notification.dnd-notification {
+  color: @FG_DIM@;
+}

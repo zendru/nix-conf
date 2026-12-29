@@ -1,0 +1,209 @@
+# Wild OS Glass — Umbriel
+# Compositor Wayland (wlroots + SceneFX) com o visual Material You/pywal.
+
+[include]
+files = []
+
+[include.optional]
+files = ["~/.config/umbriel/colors.toml"]
+
+[general]
+autostart = [
+  "/run/current-system/sw/libexec/pam_kwallet_init",
+  "wildos-theme --ensure",
+  "wildos-swaync",
+  "wildos-wallpaper",
+  "wildos-waybar",
+  "kdeconnect-indicator",
+  "wildos-idle",
+  "wl-paste --watch cliphist store",
+  "wildos-icon-picker restore",
+  "/run/current-system/sw/libexec/polkit-kde-authentication-agent-1",
+]
+mod_key = "Super"
+xwayland = true
+xwayland_xsettings = true
+show_cheatsheet = false
+focus_on_activate = false
+attach_modal_dialogs = true
+xwayland_primary_output = "HDMI-A-2"
+
+[environment]
+GTK_THEME = "wildos-glass-dark"
+QT_QPA_PLATFORMTHEME = "kde"
+QT_QPA_PLATFORM = "wayland;xcb"
+NIXOS_OZONE_WL = "1"
+MOZ_ENABLE_WAYLAND = "1"
+ELECTRON_OZONE_PLATFORM_HINT = "auto"
+XCURSOR_THEME = "breeze_cursors"
+XCURSOR_SIZE = "24"
+_JAVA_AWT_WM_NONREPARENTING = "1"
+
+[input]
+# Permite redimensionar até janelas em tile arrastando a borda/gap com o mouse.
+# Janelas flutuantes (Mod+T) já redimensionam pelas bordas/cantos sem modificador.
+tiled_edge_resize = true
+client_window_drag = true
+
+[input.keyboard]
+layout = "br"
+numlock_toggle = true
+
+[input.touchpad]
+tap = true
+natural_scroll = true
+
+[layout]
+mode = "dwindle"
+gap = 8
+extent_presets = [0.333, 0.5, 0.667]
+
+[layout.scrolling]
+default_extent_fraction = 0.5
+
+[appearance]
+prefer_no_csd = true
+border_width = 2
+outer_border_width = 0
+corner_radius = 12
+drag_opacity = 0.75
+opaque_fullscreen = true
+
+[appearance.blur]
+enabled = true
+client_requests = true
+optimized = true
+passes = 2
+radius = 5
+noise = 0.02
+brightness = 0.9
+contrast = 0.9
+saturation = 1.1
+
+[appearance.shadow]
+enabled = true
+softness = 10
+offset_x = 2
+offset_y = 2
+
+[output."HDMI-A-1"]
+mode = "1920x1080"
+position = [0, 0]
+scale = 1.0
+workspaces = "dynamic"
+min_workspaces = 5
+
+[output."HDMI-A-2"]
+mode = "1920x1080"
+position = [1920, 0]
+scale = 1.0
+focus_at_startup = true
+workspaces = "dynamic"
+min_workspaces = 5
+
+[keybinds]
+"Mod+Return" = { action = "spawn kitty", repeat = false }
+"Mod+D" = { action = "spawn wildos-rofi -show drun", repeat = false }
+"Mod+Shift+D" = { action = "spawn wildos-rofi -show run", repeat = false }
+"Mod+Tab" = { action = "spawn wildos-rofi -show window", repeat = false }
+"Mod+Q" = { action = "window-close", repeat = false }
+"Mod+Shift+Q" = { action = "window-kill", repeat = false }
+"Mod+Escape" = "session-quit"
+"Mod+Shift+E" = { action = "spawn wildos-power-menu", repeat = false }
+"Mod+Shift+Escape" = { action = "shortcuts-inhibit-toggle", allow_when_inhibited = true, repeat = false }
+"Mod+Shift+H" = { action = "cheatsheet-toggle", repeat = false }
+"Mod+Ctrl+L" = { action = "spawn swaylock -f -c 0b0e14", repeat = false }
+"Mod+Shift+L" = { action = "spawn swaylock -f -c 0b0e14", repeat = false }
+
+"Mod+Shift+P" = { action = "spawn wildos-perf menu", repeat = false }
+"Mod+Alt+P" = { action = "spawn wildos-perf toggle", repeat = false }
+"Mod+Shift+I" = { action = "spawn wildos-icon-picker", repeat = false }
+"Mod+Shift+B" = { action = "spawn wildos-wallpaper-pick", repeat = false }
+"Mod+Shift+V" = { action = "spawn wildos-clipboard", repeat = false }
+"Mod+Shift+A" = { action = "spawn nwg-look", repeat = false }
+
+"Print" = { action = "spawn wildos-screenshot region", repeat = false }
+"Shift+Print" = { action = "spawn wildos-screenshot full", repeat = false }
+"Mod+Print" = { action = "spawn wildos-screenshot region", repeat = false }
+
+"XF86AudioRaiseVolume" = { action = "spawn wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+", allow_when_locked = true }
+"XF86AudioLowerVolume" = { action = "spawn wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%-", allow_when_locked = true }
+"XF86AudioMute" = { action = "spawn wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle", allow_when_locked = true, repeat = false }
+"XF86AudioMicMute" = { action = "spawn wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle", allow_when_locked = true, repeat = false }
+"XF86AudioPlay" = { action = "spawn playerctl play-pause", allow_when_locked = true, repeat = false }
+"XF86AudioPause" = { action = "spawn playerctl play-pause", allow_when_locked = true, repeat = false }
+"XF86AudioNext" = { action = "spawn playerctl next", allow_when_locked = true }
+"XF86AudioPrev" = { action = "spawn playerctl previous", allow_when_locked = true }
+"XF86AudioStop" = { action = "spawn playerctl stop", allow_when_locked = true }
+"XF86MonBrightnessUp" = { action = "spawn brightnessctl set 5%+", allow_when_locked = true }
+"XF86MonBrightnessDown" = { action = "spawn brightnessctl set 5%-", allow_when_locked = true }
+
+"Mod+Left" = "window-focus-left"
+"Mod+Down" = "window-focus-down"
+"Mod+Up" = "window-focus-up"
+"Mod+Right" = "window-focus-right"
+"Mod+H" = "window-focus-left"
+"Mod+J" = "window-focus-down"
+"Mod+K" = "window-focus-up"
+"Mod+L" = "window-focus-right"
+"Mod+F1" = "window-focus-next"
+"Mod+Shift+Left" = "column-move-left"
+"Mod+Shift+Down" = "window-move-down"
+"Mod+Shift+Up" = "window-move-up"
+"Mod+Shift+Right" = "column-move-right"
+"Mod+BracketLeft" = "output-focus-left"
+"Mod+BracketRight" = "output-focus-right"
+"Mod+Shift+BracketLeft" = "column-move-to-output-left"
+"Mod+Shift+BracketRight" = "column-move-to-output-right"
+
+"Mod+T" = { action = "window-toggle-floating", repeat = false }
+"Mod+Shift+T" = { action = "window-focus-switch-floating", repeat = false }
+"Mod+P" = { action = "window-toggle-pinned", repeat = false }
+"Mod+M" = { action = "window-toggle-maximize-to-edges", repeat = false }
+"Mod+F" = { action = "window-toggle-fullscreen", repeat = false }
+"Mod+Ctrl+F" = { action = "window-toggle-maximize", repeat = false }
+"Mod+Alt+F" = { action = "window-toggle-windowed-fullscreen", repeat = false }
+"Mod+R" = "window-cycle-primary-extent"
+"Mod+Shift+R" = "window-cycle-primary-extent-back"
+"Mod+Minus" = "window-modify-primary-extent -0.02"
+"Mod+Equal" = "window-modify-primary-extent +0.02"
+"Mod+Ctrl+Minus" = "window-modify-secondary-extent -0.02"
+"Mod+Ctrl+Equal" = "window-modify-secondary-extent +0.02"
+"Mod+Comma" = "window-consume-left"
+"Mod+Period" = "window-consume-right"
+"Mod+Ctrl+Comma" = "window-consume-from-left"
+"Mod+Ctrl+Period" = "window-consume-from-right"
+"Mod+Alt+T" = "layout-toggle-split"
+"Mod+W" = { action = "column-toggle-tabbed", repeat = false }
+"Mod+Alt+Right" = "column-focus-tab-next"
+"Mod+Alt+Left" = "column-focus-tab-previous"
+"Mod+WheelUp" = "window-focus-left"
+"Mod+WheelDown" = "window-focus-right"
+"Mod+Ctrl+WheelUp" = "zoom-in"
+"Mod+Ctrl+WheelDown" = "zoom-out"
+"Mod+O" = { action = "overview-toggle", repeat = false }
+"Alt+Tab" = "window-focus-next"
+"Alt+Shift+Tab" = "window-focus-previous"
+
+"Mod+1" = "workspace-switch --index 1"
+"Mod+2" = "workspace-switch --index 2"
+"Mod+3" = "workspace-switch --index 3"
+"Mod+4" = "workspace-switch --index 4"
+"Mod+5" = "workspace-switch --index 5"
+"Mod+6" = "workspace-switch --index 6"
+"Mod+7" = "workspace-switch --index 7"
+"Mod+8" = "workspace-switch --index 8"
+"Mod+9" = "workspace-switch --index 9"
+"Mod+Shift+1" = "window-move-to-workspace --index 1"
+"Mod+Shift+2" = "window-move-to-workspace --index 2"
+"Mod+Shift+3" = "window-move-to-workspace --index 3"
+"Mod+Shift+4" = "window-move-to-workspace --index 4"
+"Mod+Shift+5" = "window-move-to-workspace --index 5"
+"Mod+Shift+6" = "window-move-to-workspace --index 6"
+"Mod+Shift+7" = "window-move-to-workspace --index 7"
+"Mod+Shift+8" = "window-move-to-workspace --index 8"
+"Mod+Shift+9" = "window-move-to-workspace --index 9"
+"Mod+Shift+Space" = { action = "window-move-to-scratchpad", repeat = false }
+"Mod+Space" = "scratchpad-toggle"
+"Mod+Ctrl+Space" = { action = "window-restore-from-scratchpad", repeat = false }
+"Mod+Grave" = "scratchpad-focus-next"
