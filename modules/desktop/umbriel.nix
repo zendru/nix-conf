@@ -140,6 +140,7 @@ let
   wildosWaybar = mkTool "wildos-waybar" [
     pkgs.coreutils
     pkgs.procps
+    pkgs.systemd
     pkgs.waybar
     wildosSwaync
   ];

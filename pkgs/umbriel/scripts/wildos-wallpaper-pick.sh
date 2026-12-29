@@ -66,7 +66,7 @@ emit_menu() {
 }
 
 choice="$(emit_menu | wildos-rofi -dmenu -show-icons -i -p "Papel de parede" \
-  -theme-str 'window { width: 960px; padding: 14px; } listview { lines: 4; columns: 2; } element-icon { size: 170px; } element { padding: 8px; border-radius: 18px; }')" || exit 0
+  -theme-str 'window { width: 900px; padding: 12px; } listview { lines: 6; columns: 3; spacing: 2px; } element { padding: 6px 8px; border-radius: 14px; } element-icon { size: 104px; }')" || exit 0
 [ -n "$choice" ] || exit 0
 
 file="$dir/$choice"

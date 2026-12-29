@@ -122,7 +122,7 @@
   "disk": {
     "interval": 30,
     "path": "/",
-    "format": "󰋇 {percentage_used}%",
+    "format": " {percentage_used}%",
     "tooltip-format": "{used} usados · {free} livres · {total} total ({percentage_used}%)",
     "on-click": "mission-center"
   },

@@ -88,14 +88,16 @@ offset_y = 2
 
 [output."HDMI-A-1"]
 mode = "1920x1080"
-position = [0, 0]
+position = [-1920, 0]
 scale = 1.0
 workspaces = "dynamic"
 min_workspaces = 5
 
+# Monitor principal na RX 7600 fica na origem para funcionar sozinho no boot;
+# o secundário na RX 5500 XT fica à esquerda.
 [output."HDMI-A-2"]
-mode = "1920x1080"
-position = [1920, 0]
+mode = "1920x1080@75"
+position = [0, 0]
 scale = 1.0
 focus_at_startup = true
 workspaces = "dynamic"
