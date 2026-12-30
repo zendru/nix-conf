@@ -3,9 +3,9 @@
 #   rejeitado pelo QEMU e o erro ficava só no console, sem chegar ao log);
 # - lê o QMP em linhas JSON completas, sem quebrar quando uma resposta grande
 #   chega dividida em vários chunks TCP;
-# - passa a RX 5500 XT (vfio-pci) para a VM somente quando o boot atual é o
-#   `windows-vfio`, removendo as entradas no boot normal do KDE/amdgpu e
-#   recriando o container via `docker compose up` ao iniciar.
+# - mantém o ajuste legado da RX 5500 XT (vfio-pci) para a especialização
+#   `windows-vfio`, hoje arquivada/desativada; o patch só entra em ação
+#   quando o boot atual realmente usa essa especialização.
 { winboat }:
 winboat.overrideAttrs (oldAttrs: {
   patches = (oldAttrs.patches or [ ]) ++ [

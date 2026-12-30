@@ -6,6 +6,65 @@
   ...
 }:
 
+let
+  userName = "Yuhw";
+  hostName = "yuhw-pc";
+  homeDirectory = "/home/${userName}";
+  repoDirectory = "${homeDirectory}/nix-conf";
+
+  antigravityWebOpen = pkgs.writeShellApplication {
+    name = "antigravity-web-open";
+    runtimeInputs = with pkgs; [
+      coreutils
+      gnugrep
+      systemd
+      xdg-utils
+    ];
+    text = ''
+      if ! systemctl --user is-active --quiet antigravity-web.service; then
+        systemctl --user start antigravity-web.service
+      fi
+
+      url=""
+      for _ in $(seq 1 40); do
+        inv="$(systemctl --user show -p InvocationID --value antigravity-web.service 2>/dev/null || true)"
+        if [ -n "$inv" ]; then
+          url="$(journalctl --user "_SYSTEMD_INVOCATION_ID=$inv" --no-pager -o cat 2>/dev/null \
+            | grep -oE 'http://localhost:[0-9]+/#t=[0-9a-f]+' | tail -n 1 || true)"
+        fi
+        [ -n "$url" ] && break
+        sleep 0.25
+      done
+
+      if [ -z "$url" ]; then
+        echo "Não foi possível obter a URL do antigravity-web.service." >&2
+        exit 1
+      fi
+
+      if [ "''${1:-}" = "--print" ]; then
+        printf '%s\n' "$url"
+      else
+        exec xdg-open "$url"
+      fi
+    '';
+  };
+
+  antigravityWebDesktop = pkgs.makeDesktopItem {
+    name = "antigravity-web";
+    desktopName = "Antigravity Web";
+    comment = "Abre a interface web do Antigravity (nix-conf) no navegador";
+    exec = "antigravity-web-open";
+    icon = "applications-internet";
+    categories = [ "Development" ];
+    terminal = false;
+  };
+
+  winboat = pkgs.callPackage ../../pkgs/winboat/winboat.nix { };
+  winboatRdp = pkgs.callPackage ../../pkgs/winboat/winboat-rdp.nix {
+    wildos-rdp = pkgs.callPackage ../../pkgs/wildos-rdp/wildos-rdp.nix { };
+    winboat-picker = pkgs.callPackage ../../pkgs/winboat/winboat-picker.nix { };
+  };
+in
 {
   imports = [
     ./hardware-configuration.nix
@@ -22,9 +81,9 @@
   nixpkgs = {
     overlays = [
       inputs.nix-cachyos-eac.overlays.default
-      # desktop-entry-lib 3.1 grava "TryExec=<StartupWMClass>" ao salvar um
-      # .desktop, sobrescrevendo o TryExec do AppImage. Com isso o Gear Lever
-      # some com o app da lista a cada atualização do AppImage.
+      # O desktop-entry-lib 3.1 grava "TryExec=<StartupWMClass>" ao salvar um
+      # .desktop, sobrescrevendo o TryExec do AppImage. Isso faz o Gear Lever
+      # remover o app da lista a cada atualização do AppImage.
       (final: prev: {
         python314 = prev.python314.override {
           packageOverrides = pyself: pysuper: {
@@ -87,25 +146,27 @@
           };
         };
       })
-      # LibreOffice congelado no nixpkgs pinado em flake.nix (nixpkgs-libreoffice):
-      # usa sempre o pacote já cacheado, sem recompilar a cada update do unstable.
+      # LibreOffice congelado no nixpkgs pinado em flake.nix
+      # (nixpkgs-libreoffice): usa sempre o pacote já cacheado, sem recompilar
+      # a cada atualização do unstable.
       (final: prev: {
         libreoffice-qt = inputs.nixpkgs-libreoffice.legacyPackages.x86_64-linux.libreoffice-qt;
       })
-      # Waybar: o menu de contexto da bandeja (SNI) abria ancorado no ponteiro,
-      # dentro da barra; o patch ancora na borda inferior da barra para o menu
-      # flutuar abaixo dela. Compila apenas a Waybar (pacote pequeno).
+      # O menu de contexto da bandeja (SNI) da Waybar abria ancorado no ponteiro,
+      # dentro da barra. O patch ancora o menu na borda inferior da barra para
+      # ele flutuar abaixo dela. Compila apenas a Waybar (pacote pequeno).
       (final: prev: {
         waybar = prev.waybar.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../../pkgs/waybar/tray-menu-below-bar.patch ];
         });
       })
-      # Wild OS Glass (blur no KWin só na janela ativa) DESATIVADO enquanto a
-      # sessão principal é o Umbriel: sem o patch, o KWin/Plasma usa o pacote
+      # Wild OS Glass (blur no KWin só na janela ativa) está desativado enquanto
+      # a sessão principal é o Umbriel. Sem o patch, o KWin/Plasma usa o pacote
       # binário do cache do nixpkgs e deixa de compilar (~10 min) a cada
       # atualização do KWin. O Plasma continua funcionando como fallback no
-      # SDDM (sem o blur exclusivo da janela ativa). Para reativar, descomente
-      # o overlay abaixo (o patch continua em pkgs/kde/kwin-active-blur.patch):
+      # SDDM, sem o blur exclusivo da janela ativa. Para reativar, descomente
+      # o overlay abaixo; o patch continua em
+      # pkgs/kde/kwin-active-blur.patch:
       #
       # (final: prev: {
       #   kdePackages = prev.kdePackages.overrideScope (
@@ -154,9 +215,9 @@
     tmp.useTmpfs = true;
   };
 
-  # Network
+  # Rede
   networking = {
-    hostName = "yuhw-pc";
+    inherit hostName;
     modemmanager.enable = lib.mkForce false;
     networkmanager = {
       enable = true;
@@ -166,13 +227,13 @@
         scanRandMacAddress = true;
       };
     };
-    # OpenCode web/API acessível pelo celular e outros dispositivos
+    # OpenCode web/API acessível pelo celular e outros dispositivos.
     firewall.allowedTCPPorts = [ 4096 ];
   };
 
-  # Servidor SSH (login com a senha do usuário; root bloqueado).
-  # Para usar só chave depois: adicione a chave em ~/.ssh/authorized_keys
-  # e mude PasswordAuthentication para false.
+  # Servidor SSH: login com senha do usuário; root bloqueado.
+  # Para usar apenas chave, adicione-a em ~/.ssh/authorized_keys e mude
+  # PasswordAuthentication para false.
   services.openssh = {
     enable = true;
     openFirewall = true;
@@ -205,12 +266,12 @@
     };
   };
 
-  # Locale & TimeZone (adjust if needed)
+  # Localização e fuso horário
   time.timeZone = "America/Belem";
   i18n.defaultLocale = "pt_BR.UTF-8";
   console.keyMap = "br-abnt2";
 
-  # Hardware: Ryzen 5 3500X + 16GB RAM + RX 7600
+  # Hardware: Ryzen 5 3500X + 16 GB RAM + RX 7600
   hardware = {
     enableRedistributableFirmware = true;
     graphics = {
@@ -229,7 +290,7 @@
     algorithm = "zstd";
   };
 
-  # Audio
+  # Áudio
   security.rtkit.enable = true;
   services.pipewire = {
     enable = true;
@@ -245,24 +306,24 @@
     openFirewall = true;
     settings = {
       global = {
-        "server string" = "yuhw-pc";
-        "netbios name" = "yuhw-pc";
+        "server string" = hostName;
+        "netbios name" = hostName;
         "security" = "user";
         "map to guest" = "never";
       };
       Dados = {
-        path = "/home/Yuhw/Downloads/";
+        path = "${homeDirectory}/Downloads/";
         browseable = "yes";
         "read only" = "no";
         "guest ok" = "no";
-        "valid users" = "Yuhw";
+        "valid users" = userName;
         "create mask" = "0664";
         "directory mask" = "0775";
       };
     };
   };
 
-  # Aparece no Windows (Rede)
+  # Descoberta pelo Windows (Rede)
   services.samba-wsdd = {
     enable = true;
     openFirewall = true;
@@ -288,10 +349,10 @@
   # Smartcards/tokens (certificado digital A3)
   services.pcscd.enable = true;
 
-  # User
-  users.users.Yuhw = {
+  # Usuário
+  users.users.${userName} = {
     isNormalUser = true;
-    description = "Yuhw";
+    description = userName;
     linger = true;
     extraGroups = [
       "wheel"
@@ -304,7 +365,7 @@
     ];
   };
 
-  # Basic system packages
+  # Pacotes básicos do sistema
   environment.systemPackages = with pkgs; [
     # Sistema e diagnóstico
     btop
@@ -339,51 +400,8 @@
     localsend
     keepassxc
     antigravity-cli
-    (pkgs.writeShellApplication {
-      name = "antigravity-web-open";
-      runtimeInputs = with pkgs; [
-        coreutils
-        gnugrep
-        systemd
-        xdg-utils
-      ];
-      text = ''
-        if ! systemctl --user is-active --quiet antigravity-web.service; then
-          systemctl --user start antigravity-web.service
-        fi
-
-        url=""
-        for _ in $(seq 1 40); do
-          inv="$(systemctl --user show -p InvocationID --value antigravity-web.service 2>/dev/null || true)"
-          if [ -n "$inv" ]; then
-            url="$(journalctl --user "_SYSTEMD_INVOCATION_ID=$inv" --no-pager -o cat 2>/dev/null \
-              | grep -oE 'http://localhost:[0-9]+/#t=[0-9a-f]+' | tail -n 1 || true)"
-          fi
-          [ -n "$url" ] && break
-          sleep 0.25
-        done
-
-        if [ -z "$url" ]; then
-          echo "Não foi possível obter a URL do antigravity-web.service." >&2
-          exit 1
-        fi
-
-        if [ "''${1:-}" = "--print" ]; then
-          printf '%s\n' "$url"
-        else
-          exec xdg-open "$url"
-        fi
-      '';
-    })
-    (pkgs.makeDesktopItem {
-      name = "antigravity-web";
-      desktopName = "Antigravity Web";
-      comment = "Abre a interface web do Antigravity (nix-conf) no navegador";
-      exec = "antigravity-web-open";
-      icon = "applications-internet";
-      categories = [ "Development" ];
-      terminal = false;
-    })
+    antigravityWebOpen
+    antigravityWebDesktop
 
     # GUI do Tailscale (troca de conta/tailnet, exit nodes, bandeja)
     ktailctl
@@ -398,15 +416,13 @@
     trash-cli
 
     # Virtualização e containers
-    # WinBoat do nixpkgs com patch local no passthrough USB e no parser QMP.
-    (pkgs.callPackage ../../pkgs/winboat/winboat.nix { })
+    # WinBoat do nixpkgs com patches locais no passthrough USB, no parser QMP
+    # e no ajuste VFIO legado (a especialização windows-vfio está arquivada).
+    winboat
     # Cliente RemoteApp do Wild OS para abrir apps do Windows do WinBoat em
     # janelas nativas do KDE (experimental; usa o Windows já instalado do
     # WinBoat e lê porta/credenciais de ~/.winboat em tempo de execução).
-    (pkgs.callPackage ../../pkgs/winboat/winboat-rdp.nix {
-      wildos-rdp = pkgs.callPackage ../../pkgs/wildos-rdp/wildos-rdp.nix { };
-      winboat-picker = pkgs.callPackage ../../pkgs/winboat/winboat-picker.nix { };
-    })
+    winboatRdp
 
     # Ferramentas USB
     ventoy
@@ -425,8 +441,8 @@
       "/run/wrappers"
     ];
     serviceConfig = {
-      WorkingDirectory = "/home/Yuhw/nix-conf";
-      ExecStart = "${pkgs.antigravity-cli}/bin/agy --hub --hub-port 4400 --add-dir /home/Yuhw/nix-conf";
+      WorkingDirectory = repoDirectory;
+      ExecStart = "${pkgs.antigravity-cli}/bin/agy --hub --hub-port 4400 --add-dir ${repoDirectory}";
       Restart = "always";
       RestartSec = 3;
     };

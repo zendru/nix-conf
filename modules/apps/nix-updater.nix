@@ -1,7 +1,9 @@
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 
 let
-  nixUpdaterTray = pkgs.callPackage ../../pkgs/nix-updater/nix-updater-tray.nix { };
+  nixUpdaterTray = pkgs.callPackage ../../pkgs/nix-updater/nix-updater-tray.nix {
+    nixConfDir = "${config.users.users.Yuhw.home}/nix-conf";
+  };
 in
 {
   environment.systemPackages = [ nixUpdaterTray ];

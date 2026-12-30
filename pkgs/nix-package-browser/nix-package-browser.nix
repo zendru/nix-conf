@@ -5,6 +5,7 @@
   qt6,
   python3,
   kdePackages,
+  nixConfDir ? "/home/Yuhw/nix-conf",
 }:
 
 stdenv.mkDerivation {
@@ -27,7 +28,7 @@ stdenv.mkDerivation {
   buildPhase = ''
     runHook preBuild
     $CXX -std=c++20 -O2 -fPIC \
-      -DNIX_CONF_DIR='"/home/Yuhw/nix-conf"' \
+      -DNIX_CONF_DIR='"${nixConfDir}"' \
       -DNIX_PACKAGE_BROWSER_INDEXER="\"$out/libexec/nix-package-browser-index\"" \
       $(pkg-config --cflags Qt6Widgets) \
       -I${kdePackages.kcolorscheme.dev}/include/KF6/KColorScheme \

@@ -1,8 +1,9 @@
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 
 let
-  mountDir = "/home/Yuhw/GoogleDrive";
-  rcloneConfig = "/home/Yuhw/.config/rclone/rclone.conf";
+  homeDirectory = config.users.users.Yuhw.home;
+  mountDir = "${homeDirectory}/GoogleDrive";
+  rcloneConfig = "${homeDirectory}/.config/rclone/rclone.conf";
   backupFilter = ../../pkgs/google-drive/backup-filter.txt;
 
   googleDriveShare = pkgs.writeScriptBin "google-drive-share" (

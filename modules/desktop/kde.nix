@@ -1,6 +1,8 @@
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 
 let
+  homeDirectory = config.users.users.Yuhw.home;
+  userName = baseNameOf homeDirectory;
   # Tema do SDDM (Breeze) com o mesmo papel de parede do desktop.
   sddmTheme = pkgs.callPackage ../../pkgs/kde/sddm-breeze-material-you.nix { };
   # Tema GTK "Wild OS Glass" (base adw-gtk3 + camada de vidro azulada que
@@ -50,7 +52,7 @@ in
       };
       autoLogin = {
         enable = false;
-        user = "Yuhw";
+        user = userName;
       };
     };
     desktopManager.plasma6.enable = true;
@@ -63,9 +65,9 @@ in
   systemd.services.sddm-wallpaper = {
     wantedBy = [ "multi-user.target" ];
     script = ''
-      src="$(sed -n 's/^Image=file:\/\///p' /home/Yuhw/.config/plasma-org.kde.plasma.desktop-appletsrc | head -n1)"
+      src="$(sed -n 's/^Image=file:\/\///p' ${homeDirectory}/.config/plasma-org.kde.plasma.desktop-appletsrc | head -n1)"
       if [ -z "$src" ] || [ ! -r "$src" ]; then
-        src="$(sed -n 's/^Image=//p' /home/Yuhw/.config/kscreenlockerrc | head -n1)"
+        src="$(sed -n 's/^Image=//p' ${homeDirectory}/.config/kscreenlockerrc | head -n1)"
       fi
       if [ -n "$src" ] && [ -r "$src" ]; then
         install -Dm644 -o sddm -g sddm "$src" /var/lib/sddm/wallpaper.png
@@ -76,7 +78,10 @@ in
 
   systemd.paths.sddm-wallpaper = {
     wantedBy = [ "multi-user.target" ];
-    pathConfig.PathChanged = "/home/Yuhw/.config/plasma-org.kde.plasma.desktop-appletsrc";
+    pathConfig.PathChanged = [
+      "${homeDirectory}/.config/plasma-org.kde.plasma.desktop-appletsrc"
+      "${homeDirectory}/.config/kscreenlockerrc"
+    ];
   };
 
   # Integração com celular (firewall e uinput configurados pela opção).

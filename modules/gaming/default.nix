@@ -119,6 +119,10 @@ let
   # Port fiel do /usr/bin/game-performance do cachyos-settings
   gamePerformance = pkgs.writeShellApplication {
     name = "game-performance";
+    runtimeInputs = with pkgs; [
+      power-profiles-daemon
+      systemd
+    ];
     text = ''
       if command -v powerprofilesctl &>/dev/null; then
         PROFILE_CMD="powerprofilesctl"
@@ -150,7 +154,11 @@ let
   # então -w screen grava o monitor sem pedir senha.
   gravarIniciar = pkgs.writeShellApplication {
     name = "gravar-iniciar";
-    runtimeInputs = with pkgs; [ coreutils gpu-screen-recorder libnotify ];
+    runtimeInputs = with pkgs; [
+      coreutils
+      gpu-screen-recorder
+      libnotify
+    ];
     text = ''
       dir="$HOME/Vídeos/Gravações"
       mkdir -p "$dir"
@@ -212,7 +220,11 @@ let
 
   gravarParar = pkgs.writeShellApplication {
     name = "gravar-parar";
-    runtimeInputs = with pkgs; [ coreutils gpu-screen-recorder libnotify ];
+    runtimeInputs = with pkgs; [
+      coreutils
+      gpu-screen-recorder
+      libnotify
+    ];
     text = ''
       runtime="''${XDG_RUNTIME_DIR:-/tmp}"
       pidfile="$runtime/gsr-recording.pid"

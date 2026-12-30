@@ -1,4 +1,9 @@
-{ lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   umbrielDir = ../../pkgs/umbriel;
@@ -49,7 +54,7 @@ let
     "@BORDER@" = "#343946";
     "@CARD_BG@" = "rgba(230, 225, 229, 0.07)";
     "@CARD_HOVER@" = "rgba(230, 225, 229, 0.12)";
-    "@DOLPHIN_ICON@" = "/home/Yuhw/.config/wildos/dolphin.svg";
+    "@DOLPHIN_ICON@" = "${config.users.users.Yuhw.home}/.config/wildos/dolphin.svg";
   };
 
   renderTemplate =
@@ -111,12 +116,23 @@ let
     pkgs.swaynotificationcenter
   ];
 
-  panelPython = pkgs.python3.withPackages (p: [ p.pygobject3 p.pycairo p.psutil ]);
+  panelPython = pkgs.python3.withPackages (p: [
+    p.pygobject3
+    p.pycairo
+    p.psutil
+  ]);
   wildosPanel = pkgs.stdenvNoCC.mkDerivation {
     name = "wildos-panel";
     src = umbrielDir + "/panel";
-    nativeBuildInputs = [ pkgs.wrapGAppsHook3 pkgs.gobject-introspection ];
-    buildInputs = [ pkgs.gtk3 pkgs.gtk-layer-shell pkgs.networkmanager ];
+    nativeBuildInputs = [
+      pkgs.wrapGAppsHook3
+      pkgs.gobject-introspection
+    ];
+    buildInputs = [
+      pkgs.gtk3
+      pkgs.gtk-layer-shell
+      pkgs.networkmanager
+    ];
     installPhase = ''
       mkdir -p "$out/bin" "$out/share/wildos"
       cp *.py *.css "$out/share/wildos/"
@@ -170,8 +186,7 @@ let
       wildosIcons
       wildosRofi
     ];
-    runtimeEnv.GSETTINGS_SCHEMA_DIR =
-      "${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}/glib-2.0/schemas";
+    runtimeEnv.GSETTINGS_SCHEMA_DIR = "${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}/glib-2.0/schemas";
     text = builtins.readFile (umbrielDir + "/scripts/wildos-icon-picker.sh");
   };
 
@@ -411,15 +426,15 @@ in
     ${pkgs.systemd}/bin/systemctl --user set-environment \
       "XDG_CONFIG_DIRS=''${dirs#/etc/xdg/wildos/umbriel-kde:}"
   '';
-  environment.etc."xdg/wildos/umbriel-kde/kded5rc".text = lib.concatMapStrings (
-    module: "[Module-${module}]\nautoload=false\n"
-  ) [
-    "gtkconfig"
-    "plasma_accentcolor_service"
-    "lookandfeelautoswitcher"
-    "plasma_session_shortcuts"
-    "audioshortcutsservice"
-  ];
+  environment.etc."xdg/wildos/umbriel-kde/kded5rc".text =
+    lib.concatMapStrings (module: "[Module-${module}]\nautoload=false\n")
+      [
+        "gtkconfig"
+        "plasma_accentcolor_service"
+        "lookandfeelautoswitcher"
+        "plasma_session_shortcuts"
+        "audioshortcutsservice"
+      ];
 
   # Sobrescreve o swaync.service do pacote (que chama `swaync` sem argumentos e
   # carregava o config/tema padrão quando ativado via D-Bus pela Waybar).
