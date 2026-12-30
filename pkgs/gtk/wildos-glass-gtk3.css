@@ -176,6 +176,7 @@ button:hover {
 button:active,
 button:checked {
   background-color: alpha(@accent_bg_color, 0.38);
+  color: @window_fg_color;
   border-color: alpha(@accent_color, 0.50);
 }
 
@@ -224,9 +225,23 @@ popover > .background,
 
 popover modelbutton:hover,
 popover menuitem:hover,
+popover row:hover,
 menu menuitem:hover,
 modelbutton:hover {
   background-color: alpha(@accent_color, 0.20);
+}
+
+popover row:selected,
+popover row:selected:hover,
+popover modelbutton:checked {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+  border-radius: 8px;
+}
+
+popover row:selected label,
+popover modelbutton:checked label {
+  color: @accent_fg_color;
 }
 
 menu,

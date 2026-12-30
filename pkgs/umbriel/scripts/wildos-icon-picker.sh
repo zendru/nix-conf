@@ -29,11 +29,33 @@ collect_themes() {
   done | sort -u
 }
 
+sync_waybar_icon() {
+  local target
+  target="$(wildos-icons --dolphin 2>/dev/null || true)"
+  [ -n "$target" ] && [ -f "$target" ] || return 0
+  if [ -f "$state_dir/waybar.css" ]; then
+    sed -i -E "s|url\(\"[^\"]*dolphin[^\"]*\.svg\"\)|url(\"$target\")|g" "$state_dir/waybar.css"
+  fi
+}
+
+refresh_icons() {
+  # Recarrega os ícones KDE e o CSS da barra, sem recriar a bandeja. O
+  # dolphin.svg da barra acompanha o tema salvo e a cor do wallpaper.
+  dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 || true
+  sync_waybar_icon
+  if [ -f "$state_dir/waybar.css" ]; then
+    touch "$state_dir/waybar.css"
+  fi
+}
+
 apply_theme() {
   local theme="$1" settings
   for settings in "$gtk3" "$gtk4"; do
     mkdir -p "$(dirname "$settings")"
-    if [ -f "$settings" ] && grep -q '^gtk-icon-theme-name=' "$settings"; then
+    if [ ! -s "$settings" ]; then
+      printf '[Settings]\n' > "$settings"
+    fi
+    if grep -q '^gtk-icon-theme-name=' "$settings"; then
       sed -i "s|^gtk-icon-theme-name=.*|gtk-icon-theme-name=${theme}|" "$settings"
     else
       printf '\ngtk-icon-theme-name=%s\n' "$theme" >> "$settings"
@@ -46,9 +68,7 @@ apply_theme() {
     printf '\ngtk-icon-theme-name="%s"\n' "$theme" >> "$gtkrc2"
   fi
 
-  if command -v gsettings >/dev/null 2>&1; then
-    gsettings set org.gnome.desktop.interface icon-theme "$theme" >/dev/null 2>&1 || true
-  fi
+  gsettings set org.gnome.desktop.interface icon-theme "$theme" || true
   if command -v kwriteconfig6 >/dev/null 2>&1; then
     kwriteconfig6 --file kdeglobals --group Icons --key Theme "$theme" >/dev/null 2>&1 || true
     for qt in qt5ct qt6ct; do
@@ -60,6 +80,7 @@ apply_theme() {
 
   mkdir -p "$state_dir"
   printf '%s\n' "$theme" > "$state_file"
+  refresh_icons
 }
 
 pick_theme() {
@@ -82,7 +103,7 @@ pick_theme() {
     fi
   done
 
-  choice="$(printf '%s' "$menu" | wildos-rofi -dmenu -i -p "Tema de ícones")" || exit 0
+  choice="$(printf '%s' "$menu" | wildos-rofi -dmenu -no-custom -i -p "Tema de ícones")" || exit 0
   [ -n "$choice" ] || exit 0
   choice="${choice%%  (atual)}"
   apply_theme "$choice"
@@ -91,11 +112,15 @@ pick_theme() {
 }
 
 case "${1:-pick}" in
+  refresh)
+    refresh_icons
+    ;;
   restore)
-    [ -f "$state_file" ] || exit 0
     saved="$(head -n 1 "$state_file" 2>/dev/null || true)"
-    [ -n "$saved" ] || exit 0
-    sleep 1
+    if [ -z "$saved" ]; then
+      [ -f "$HOME/.local/share/icons/WildOS-Papirus/index.theme" ] || exit 0
+      saved=WildOS-Papirus
+    fi
     apply_theme "$saved"
     ;;
   apply)

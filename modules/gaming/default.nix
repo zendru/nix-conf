@@ -148,28 +148,30 @@ let
   # Gravação de tela por atalho (gpu-screen-recorder).
   # O módulo do NixOS instala o wrapper gsr-kms-server com cap_sys_admin,
   # então -w screen grava o monitor sem pedir senha.
-  gsrNotify = pkgs.writeShellScriptBin "gsr-notify" ''
-    notify-send --app-name="Gravação" --icon=media-record \
-      "Vídeo salvo" "''${1##*/}"
-  '';
-
   gravarIniciar = pkgs.writeShellApplication {
     name = "gravar-iniciar";
+    runtimeInputs = with pkgs; [ coreutils gpu-screen-recorder libnotify ];
     text = ''
       dir="$HOME/Vídeos/Gravações"
       mkdir -p "$dir"
-      pidfile="''${XDG_RUNTIME_DIR:-/tmp}/gsr-recording.pid"
-      log="''${XDG_RUNTIME_DIR:-/tmp}/gsr-recording.log"
+      runtime="''${XDG_RUNTIME_DIR:-/tmp}"
+      pidfile="$runtime/gsr-recording.pid"
+      socket="$runtime/gsr-recording.sock"
+      log="$runtime/gsr-recording.log"
 
       if [[ -f "$pidfile" ]] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
-        notify-send --app-name="Gravação" "Já está gravando" "Use o atalho de parar."
+        notify-send --app-name="Gravação" --icon=media-record \
+          "Já está gravando" "Use o atalho de parar para salvar."
         exit 0
       fi
+      # Um encerramento inesperado deixa pid/socket antigos no runtime.
+      rm -f "$pidfile" "$socket"
 
       file="$dir/$(date +%Y-%m-%d_%H-%M-%S).mp4"
       # AAC + CFR 60 fps em MP4: o áudio Opus e o VFR a 75 fps do padrão do
       # gpu-screen-recorder não são aceitos pelo transcodificador do WhatsApp
       # Web no ZapZap ("formato incompatível"). H.264/AAC CFR 60 é compatível.
+      # O socket IPC permite parar e esperar o arquivo terminar de ser salvo.
       nohup gpu-screen-recorder \
         -w screen \
         -f 60 \
@@ -178,40 +180,65 @@ let
         -ac aac \
         -k h264 \
         -bm cbr -q 20000 \
-        -sc ${gsrNotify}/bin/gsr-notify \
+        -ipc "$socket" \
         -o "$file" >"$log" 2>&1 &
       pid=$!
       echo "$pid" >"$pidfile"
 
-      # Confere se o processo realmente subiu (permissão/VAAPI etc.)
-      sleep 1
+      # Confere se o processo e o servidor KMS realmente subiram.
+      for _ in $(seq 1 30); do
+        kill -0 "$pid" 2>/dev/null || break
+        [[ -S "$socket" ]] && break
+        sleep 0.1
+      done
       if ! kill -0 "$pid" 2>/dev/null; then
-        notify-send --app-name="Gravação" "Falha ao gravar" "Veja o log: $log"
-        rm -f "$pidfile"
+        notify-send --app-name="Gravação" --icon=dialog-error \
+          "Falha ao gravar" "Veja o log: $log"
+        rm -f "$pidfile" "$socket"
+        exit 1
+      fi
+      if [[ ! -S "$socket" ]]; then
+        kill -INT "$pid" 2>/dev/null || true
+        notify-send --app-name="Gravação" --icon=dialog-error \
+          "Falha ao iniciar a gravação" "O gravador não respondeu a tempo. Veja: $log"
+        rm -f "$pidfile" "$socket"
         exit 1
       fi
 
-      notify-send --app-name="Gravação" "Gravando" "$(basename "$file")"
+      notify-send --app-name="Gravação" --icon=media-record --expire-time=3000 \
+        "Gravação iniciada" "$(basename "$file")"
     '';
   };
 
   gravarParar = pkgs.writeShellApplication {
     name = "gravar-parar";
+    runtimeInputs = with pkgs; [ coreutils gpu-screen-recorder libnotify ];
     text = ''
-      pidfile="''${XDG_RUNTIME_DIR:-/tmp}/gsr-recording.pid"
+      runtime="''${XDG_RUNTIME_DIR:-/tmp}"
+      pidfile="$runtime/gsr-recording.pid"
+      socket="$runtime/gsr-recording.sock"
 
-      if [[ ! -f "$pidfile" ]]; then
-        notify-send --app-name="Gravação" "Nada para parar" "Nenhuma gravação em andamento."
+      if [[ ! -f "$pidfile" ]] || ! kill -0 "$(cat "$pidfile")" 2>/dev/null; then
+        rm -f "$pidfile" "$socket"
+        notify-send --app-name="Gravação" --icon=media-record \
+          "Nenhuma gravação em andamento" "Use o atalho de iniciar para gravar."
         exit 0
       fi
+      if [[ ! -S "$socket" ]]; then
+        notify-send --app-name="Gravação" --icon=dialog-error \
+          "Não foi possível parar" "A gravação não respondeu; veja o log em $runtime/gsr-recording.log."
+        exit 1
+      fi
 
-      pid="$(cat "$pidfile")"
-      if kill -0 "$pid" 2>/dev/null; then
-        kill -INT "$pid"
-        notify-send --app-name="Gravação" "Salvando vídeo" "Aguarde alguns segundos."
+      # O gsr-cli espera o MP4 ser finalizado antes de retornar o caminho salvo.
+      saved="$(gsr-cli -ipc "$socket" stop 2>/dev/null | tail -n 1 || true)"
+      rm -f "$pidfile" "$socket"
+      if [[ -n "$saved" ]]; then
+        notify-send --app-name="Gravação" --icon=media-record --expire-time=5000 \
+          "Gravação salva" "$(basename "$saved")"
       else
-        notify-send --app-name="Gravação" "Nada para parar" "A gravação já terminou."
-        rm -f "$pidfile"
+        notify-send --app-name="Gravação" --icon=dialog-information \
+          "Gravação finalizada" "O arquivo foi salvo em Vídeos/Gravações."
       fi
     '';
   };
@@ -228,6 +255,7 @@ in
   hardware.amdgpu.overdrive.enable = true;
   environment.sessionVariables = {
     AMD_VULKAN_ICD = "RADV";
+    # Só a RX 7600 no sistema; não força DRI_PRIME/MESA_VK_DEVICE_SELECT.
     # Cache de shaders maior = menos engasgo ao revisitar mapas/áreas
     MESA_SHADER_CACHE_MAX_SIZE = "12G";
     # OpenGL em thread separada (alguns jogos e emuladores)
@@ -354,8 +382,6 @@ in
     openFirewall = true;
     settings = {
       encoder = "vaapi";
-      # RX 7600 (0000:0a:00.0); by-path é estável mesmo se renderD* mudar.
-      adapter_name = "/dev/dri/by-path/pci-0000:0a:00.0-render";
     };
   };
 

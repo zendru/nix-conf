@@ -3,9 +3,7 @@
    acompanham o wallpaper. As superfícies são opacas; a transparência uniforme
    (mesma do Dolphin) vem da regra global de opacidade do KWin. */
 
-window,
-window.background,
-.background {
+window {
   color: @window_fg_color;
   background-color: @window_bg_color;
   background-image: none;
@@ -173,6 +171,7 @@ button:hover {
 button:active,
 button:checked {
   background-color: alpha(@accent_bg_color, 0.38);
+  color: @window_fg_color;
   border-color: alpha(@accent_color, 0.50);
 }
 
@@ -210,9 +209,14 @@ button:disabled {
   border-color: alpha(@window_fg_color, 0.05);
 }
 
-popover > contents,
-popover.background > contents,
-.popover {
+/* A margem reservada para a sombra faz parte da superfície do popup. */
+popover.background {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+popover > contents {
   background-color: @popover_bg_color;
   border: 1px solid alpha(@window_fg_color, 0.12);
   border-radius: 12px;
@@ -224,6 +228,19 @@ popover menuitem:hover,
 popover row:hover,
 modelbutton:hover {
   background-color: alpha(@accent_color, 0.20);
+}
+
+popover row:selected,
+popover row:selected:hover,
+popover modelbutton:checked {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+  border-radius: 8px;
+}
+
+popover row:selected label,
+popover modelbutton:checked label {
+  color: @accent_fg_color;
 }
 
 dialog,

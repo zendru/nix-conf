@@ -1,3 +1,9 @@
+case "${1:-status}" in
+  toggle) exec playerctl play-pause ;;
+  next) exec playerctl next ;;
+  previous) exec playerctl previous ;;
+esac
+
 status="$(playerctl status 2>/dev/null || true)"
 
 if [ -z "$status" ] || [ "$status" = "Stopped" ]; then

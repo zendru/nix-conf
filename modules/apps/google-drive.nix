@@ -46,6 +46,7 @@ let
     runtimeInputs = with pkgs; [
       coreutils
       gnugrep
+      libnotify
       rclone
     ];
     text = ''
@@ -59,9 +60,16 @@ let
         exit 1
       fi
 
+      notify() {
+        notify-send -a "Google Drive" -i "$1" -t 10000 "$2" "$3" >/dev/null 2>&1 || true
+      }
+
       mkdir -p "$HOME/GoogleDrive"
 
-      exec rclone copy "$HOME/" "$remote" \
+      started="$(date +%s)"
+      notify folder-cloud "Backup iniciado" "Enviando alterações da home para o Google Drive..."
+      set +e
+      rclone copy "$HOME/" "$remote" \
         --filter-from "${backupFilter}" \
         --create-empty-src-dirs \
         --fast-list \
@@ -72,6 +80,16 @@ let
         --log-level INFO \
         --stats 1m \
         --stats-one-line
+      rc=$?
+      set -e
+      elapsed=$(( $(date +%s) - started ))
+      duration="$(printf '%dm%02ds' $((elapsed / 60)) $((elapsed % 60)))"
+      if [ "$rc" -eq 0 ]; then
+        notify folder-cloud "Backup finalizado" "Backup da home concluído com sucesso em $duration."
+      else
+        notify dialog-error "Backup falhou" "rclone copy saiu com código $rc após $duration. Veja: journalctl --user -u google-drive-backup.service"
+      fi
+      exit "$rc"
     '';
   };
 in

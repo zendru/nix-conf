@@ -2,7 +2,6 @@
 """Gera o índice do buscador de pacotes (nixpkgs + chaotic + flakes)."""
 
 import argparse
-import concurrent.futures
 import datetime
 import hashlib
 import json
@@ -27,6 +26,7 @@ def run_nix(args, repo: str):
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        timeout=900,
     )
     if proc.returncode != 0:
         raise RuntimeError(
@@ -141,7 +141,7 @@ in builtins.mapAttrs (name: v: (metaOf v) // {{ attr = name; }}) ps
     return entries
 
 
-def flake_entries(source_id: str, flake_path: str, label: str, command_ref: str, repo: str, is_local=False):
+def flake_entries(source_id: str, flake_path: str, label: str, repo: str):
     progress(f"Indexando {label}...")
     flake_ref = f"path:{flake_path}"
     raw = eval_flake_packages(flake_ref, SYSTEM, repo)
@@ -165,6 +165,7 @@ def main():
     output = os.path.abspath(args.output)
     os.makedirs(os.path.dirname(output), exist_ok=True)
 
+    fingerprint = flake_fingerprint(repo)
     lock = load_lock(repo)
     inputs = resolve_input_paths(repo)
     inputs_lock = root_inputs(lock)
@@ -180,7 +181,7 @@ def main():
             "rev": rev,
             "command_ref": "nixpkgs",
         }
-        jobs.append(("nixpkgs", "nixpkgs unstable", nixpkgs_entries, inputs["nixpkgs"], True))
+        jobs.append(("nixpkgs", "nixpkgs unstable", inputs["nixpkgs"]))
 
     if "chaotic" in inputs:
         locked = inputs_lock.get("chaotic", ({}, {}))[0]
@@ -193,7 +194,7 @@ def main():
             "command_ref": ref,
             "homepage": "https://github.com/chaotic-cx/nyx",
         }
-        jobs.append(("chaotic", "chaotic (Nyx)", flake_entries, inputs["chaotic"], True))
+        jobs.append(("chaotic", "chaotic (Nyx)", inputs["chaotic"]))
 
     for name, path in sorted(inputs.items()):
         if name in ("nixpkgs", "chaotic"):
@@ -209,11 +210,12 @@ def main():
             "rev": locked.get("rev", ""),
             "command_ref": ref,
         }
-        jobs.append((source_id, f"flake {name}", flake_entries, path, True))
+        jobs.append((source_id, f"flake {name}", path))
 
     # Pacotes do próprio flake nix-conf (quando existirem).
+    warnings = []
     try:
-        local_entries = flake_entries("nix-conf", repo, "nix-conf (local flake)", f"path:{repo}", repo, is_local=True)
+        local_entries = flake_entries("nix-conf", repo, "nix-conf (local flake)", repo)
         if local_entries:
             sources["nix-conf"] = {
                 "label": "flake nix-conf (local)",
@@ -225,32 +227,40 @@ def main():
         else:
             local_entries_result = []
     except Exception as exc:  # noqa: BLE001
+        warnings.append("nix-conf")
         progress(f"nix-conf local sem packages indexáveis: {str(exc).splitlines()[0]}")
         local_entries_result = []
 
     # Alguns flakes sem packages falham; ignora individualmente.
     all_entries = []
-    for source_id, label, fn, path, required in jobs:
+    for source_id, label, path in jobs:
         try:
             if source_id == "nixpkgs":
-                entries = fn(path, repo)
+                entries = nixpkgs_entries(path, repo)
+                if not entries:
+                    raise RuntimeError("nixpkgs retornou um índice vazio")
             else:
-                entries = flake_entries(source_id, path, label, sources[source_id]["command_ref"], repo)
-            for entry in entries:
-                entry["source"] = source_id
+                entries = flake_entries(source_id, path, label, repo)
+            if not entries:
+                sources.pop(source_id, None)
+                continue
             all_entries.extend(entries)
             sources[source_id]["count"] = len(entries)
         except Exception as exc:  # noqa: BLE001
-            if required and source_id == "nixpkgs":
+            if source_id == "nixpkgs":
                 raise
+            warnings.append(label)
             progress(f"Aviso: não indexou {label}: {str(exc).splitlines()[0]}")
             sources.pop(source_id, None)
     if local_entries_result:
         all_entries.extend(local_entries_result)
         sources["nix-conf"]["count"] = len(local_entries_result)
 
+    if not all_entries or fingerprint != flake_fingerprint(repo):
+        raise RuntimeError("Índice vazio ou flake.lock alterado durante a busca. Tente novamente.")
     index = {
-        "fingerprint": flake_fingerprint(repo),
+        "fingerprint": fingerprint,
+        "warnings": warnings,
         "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
         "repo": repo,
         "system": SYSTEM,

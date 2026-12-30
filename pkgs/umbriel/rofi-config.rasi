@@ -1,11 +1,12 @@
 configuration {
-    modes: "drun,run,window,combi";
+    modes: "drun,jogos:@JOGOS@,run,window,combi";
     show-icons: true;
-    icon-theme: "breeze-dark";
+    icon-theme: "WildOS-Papirus";
     terminal: "kitty";
     font: "JetBrainsMono Nerd Font Propo 10";
     drun-display-format: "{name}";
     display-drun: "󰀻  Aplicativos";
+    display-jogos: "󰊴  Jogos";
     display-run: "󰆍  Executar";
     display-window: "󰖯  Janelas";
     display-combi: "󰍉  Buscar";

@@ -1,12 +1,18 @@
 #include <QApplication>
 #include <QClipboard>
+#include <QCloseEvent>
 #include <QComboBox>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QFont>
 #include <QHash>
+#include <QShortcut>
+#include <QSignalBlocker>
+#include <QRegularExpression>
+#include <algorithm>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QJsonArray>
@@ -17,12 +23,16 @@
 #include <QLineEdit>
 #include <QProcess>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QSplitter>
 #include <QTextBrowser>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QVector>
+
+#include <KColorScheme>
+#include <KSharedConfig>
 
 #ifndef NIX_CONF_DIR
 #define NIX_CONF_DIR "/home/Yuhw/nix-conf"
@@ -42,6 +52,9 @@ struct PackageEntry
     QString version;
     QString description;
     QString homepage;
+    QString attrLower;
+    QString nameLower;
+    QString searchable;
 };
 
 QString sha256File(const QString &path)
@@ -82,68 +95,48 @@ public:
         indexPath = cacheDir + QStringLiteral("/index.json");
         QDir().mkpath(cacheDir);
 
-        setWindowTitle(QStringLiteral("Pacotes Nix — nixpkgs / chaotic / flakes"));
+        setWindowTitle("Pacotes Nix");
         resize(1120, 720);
-        setStyleSheet(QStringLiteral(R"(
-            BrowserWindow { background-color: #141c21; color: #e6edf3; }
-            QLabel { color: #cfdae2; }
-            QLineEdit, QComboBox {
-                background-color: #1c2a32;
-                color: #e6edf3;
-                border: 1px solid #3a4d59;
-                border-radius: 8px;
-                padding: 7px 10px;
-                selection-background-color: #3d6f92;
+        setStyleSheet(R"(
+            QLineEdit, QComboBox, QPushButton {
+                background: palette(alternate-base); border: 1px solid palette(mid);
+                border-radius: 14px; padding: 8px 12px;
             }
-            QLineEdit:focus, QComboBox:focus { border-color: #7fb3d5; }
-            QPushButton {
-                background-color: #22343f;
-                color: #e6edf3;
-                border: 1px solid #3a4d59;
-                border-radius: 8px;
-                padding: 7px 12px;
+            QLineEdit:focus, QComboBox:focus { border: 1px solid palette(highlight); }
+            QPushButton:hover, QPushButton#copy:enabled {
+                background: palette(highlight); color: palette(highlighted-text);
             }
-            QPushButton:hover { background-color: #2d4654; border-color: #5d7d8f; }
-            QPushButton:disabled { color: #6f7e88; background-color: #1a242a; }
-            QTreeWidget {
-                background-color: #111a20;
-                color: #e6edf3;
-                border: 1px solid #2b3c47;
-                border-radius: 8px;
-                alternate-background-color: #142027;
+            QTreeWidget, QTextBrowser {
+                background: palette(base); border: 1px solid palette(mid); border-radius: 13px;
+                padding: 8px; alternate-background-color: palette(alternate-base);
             }
-            QTreeWidget::item:selected { background-color: #2c536d; }
-            QHeaderView::section {
-                background-color: #1c2a32;
-                color: #b8c8d3;
-                border: 0;
-                border-bottom: 1px solid #2b3c47;
-                padding: 6px;
-            }
-            QTextBrowser {
-                background-color: #111a20;
-                color: #e6edf3;
-                border: 1px solid #2b3c47;
-                border-radius: 8px;
-                padding: 10px;
-            }
-        )"));
+            QTreeWidget::item { padding: 5px 3px; }
+            QTreeWidget::item:selected { background: palette(highlight); color: palette(highlighted-text); }
+            QHeaderView::section { background: palette(alternate-base); border: 0; padding: 7px; }
+            QLabel#title { font-size: 22px; font-weight: 600; }
+        )");
 
         auto *rootLayout = new QVBoxLayout(this);
-        rootLayout->setContentsMargins(12, 12, 12, 12);
-        rootLayout->setSpacing(8);
+        rootLayout->setContentsMargins(18, 18, 18, 18);
+        rootLayout->setSpacing(12);
+        auto *heading = new QHBoxLayout;
+        auto *title = new QLabel("Pacotes Nix");
+        title->setObjectName("title");
+        heading->addWidget(title);
+        indexStatus = new QLabel("Carregando índice…");
+        indexStatus->setTextFormat(Qt::PlainText);
+        indexStatus->setWordWrap(true);
+        indexStatus->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        heading->addWidget(indexStatus, 1);
+        rootLayout->addLayout(heading);
 
         auto *searchRow = new QHBoxLayout();
         searchEdit = new QLineEdit(this);
-        searchEdit->setPlaceholderText(QStringLiteral("Pesquisar pacotes (nome ou descrição)..."));
+        searchEdit->setPlaceholderText(QStringLiteral("Nome, atributo ou palavras da descrição  ·  Ctrl+F"));
         searchEdit->setClearButtonEnabled(true);
 
         sourceFilter = new QComboBox(this);
         sourceFilter->addItem(QStringLiteral("Todas as fontes"), QStringLiteral("all"));
-        sourceFilter->addItem(QStringLiteral("nixpkgs unstable"), QStringLiteral("nixpkgs"));
-        sourceFilter->addItem(QStringLiteral("chaotic (Nyx)"), QStringLiteral("chaotic"));
-        sourceFilter->addItem(QStringLiteral("flakes"), QStringLiteral("flakes"));
-
         refreshButton = new QPushButton(QStringLiteral("Atualizar índice"), this);
         searchRow->addWidget(searchEdit, 1);
         searchRow->addWidget(sourceFilter);
@@ -158,7 +151,9 @@ public:
         results->setAlternatingRowColors(true);
         results->setUniformRowHeights(true);
         results->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-        results->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+        results->header()->setSectionResizeMode(1, QHeaderView::Interactive);
+        results->setColumnWidth(1, 115);
+        results->header()->setStretchLastSection(false);
         results->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
 
         auto *right = new QWidget(splitter);
@@ -168,10 +163,15 @@ public:
         details = new QTextBrowser(right);
         details->setOpenExternalLinks(false);
         details->setPlainText(QStringLiteral("Digite para pesquisar pacotes do nixpkgs unstable, chaotic e flakes."));
-        copyButton = new QPushButton(QStringLiteral("Copiar comandos"), right);
+        commandChoice = new QComboBox(right);
+        copyButton = new QPushButton("Copiar", right);
+        copyButton->setObjectName("copy");
         copyButton->setEnabled(false);
         rightLayout->addWidget(details, 1);
-        rightLayout->addWidget(copyButton);
+        auto *copyRow = new QHBoxLayout;
+        copyRow->addWidget(commandChoice, 1);
+        copyRow->addWidget(copyButton);
+        rightLayout->addLayout(copyRow);
 
         splitter->addWidget(results);
         splitter->addWidget(right);
@@ -182,9 +182,26 @@ public:
 
         statusLabel = new QLabel(QStringLiteral("Carregando índice..."), this);
         statusLabel->setWordWrap(true);
-        rootLayout->addWidget(statusLabel);
-
+        auto *footer = new QHBoxLayout;
+        statusLabel->setTextFormat(Qt::PlainText);
+        footer->addWidget(statusLabel, 1);
+        previous = new QPushButton("Anterior");
+        next = new QPushButton("Próxima");
+        previous->setEnabled(false);
+        next->setEnabled(false);
+        footer->addWidget(previous);
+        footer->addWidget(next);
+        rootLayout->addLayout(footer);
+        connect(previous, &QPushButton::clicked, this, [this]() { showPage(offset - pageSize); });
+        connect(next, &QPushButton::clicked, this, [this]() { showPage(offset + pageSize); });
+        new QShortcut(QKeySequence::Find, this, [this]() { searchEdit->setFocus(); searchEdit->selectAll(); });
         searchTimer = new QTimer(this);
+        connect(searchEdit, &QLineEdit::returnPressed, this, [this]() {
+            searchTimer->stop();
+            rebuildResults();
+            if (!hits.isEmpty()) results->setFocus();
+        });
+
         searchTimer->setSingleShot(true);
         searchTimer->setInterval(160);
         connect(searchTimer, &QTimer::timeout, this, [this]() { rebuildResults(); });
@@ -196,8 +213,8 @@ public:
             }
         });
         connect(copyButton, &QPushButton::clicked, this, [this]() {
-            QApplication::clipboard()->setText(currentCommandsPlain);
-            statusLabel->setText(QStringLiteral("Comandos copiados para a área de transferência."));
+            QApplication::clipboard()->setText(commandChoice->currentData().toString());
+            statusLabel->setText(QStringLiteral("Copiado: %1").arg(commandChoice->currentText()));
         });
         connect(results, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *item, QTreeWidgetItem *) {
             if (!item) {
@@ -209,10 +226,34 @@ public:
             }
         });
 
+        const QString configDir = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+        paletteWatcher = new QFileSystemWatcher(this);
+        paletteReload = new QTimer(this);
+        paletteReload->setSingleShot(true);
+        paletteReload->setInterval(180);
+        connect(paletteReload, &QTimer::timeout, this, [this]() { reloadPalette(); });
+        connect(paletteWatcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &) {
+            paletteReload->start();
+        });
+        if (QDir(configDir).exists()) paletteWatcher->addPath(configDir);
+
         QTimer::singleShot(0, this, [this]() { ensureIndex(); });
     }
 
 private:
+    void closeEvent(QCloseEvent *event) override
+    {
+        // Deixa a escrita atômica do índice terminar mesmo ao fechar a janela.
+        if (indexProc) {
+            hide();
+            connect(indexProc, &QProcess::finished, qApp, &QApplication::quit);
+            connect(indexProc, &QProcess::errorOccurred, qApp, &QApplication::quit);
+            event->ignore();
+            return;
+        }
+        QWidget::closeEvent(event);
+    }
+
     bool loadIndex()
     {
         QFile file(indexPath);
@@ -225,18 +266,18 @@ private:
             return false;
         }
         const QJsonObject root = doc.object();
-        entries.clear();
-        sources.clear();
-        loadedFingerprint = root.value(QStringLiteral("fingerprint")).toString();
-        generatedAt = root.value(QStringLiteral("generated_at")).toString();
+        QVector<PackageEntry> loaded;
+        QHash<QString, QJsonObject> available;
+        if (root.value("repo").toString() != repoDir) return false;
+
 
         const QJsonObject sourceObjects = root.value(QStringLiteral("sources")).toObject();
         for (auto it = sourceObjects.begin(); it != sourceObjects.end(); ++it) {
-            sources.insert(it.key(), it.value().toObject());
+            if (it.value().toObject().value("count").toInt() > 0) available.insert(it.key(), it.value().toObject());
         }
 
         const QJsonArray array = root.value(QStringLiteral("entries")).toArray();
-        entries.reserve(array.size());
+        loaded.reserve(array.size());
         for (const QJsonValue &value : array) {
             const QJsonObject object = value.toObject();
             PackageEntry entry;
@@ -249,8 +290,31 @@ private:
             if (entry.attr.isEmpty()) {
                 continue;
             }
-            entries.append(entry);
+            if (!available.contains(entry.source)) continue;
+            entry.attrLower = entry.attr.toLower();
+            entry.nameLower = entry.pname.toLower();
+            entry.searchable = entry.attrLower + ' ' + entry.nameLower + ' ' + entry.description.toLower();
+            loaded.append(std::move(entry));
         }
+        if (loaded.isEmpty()) return false;
+        entries.swap(loaded);
+        sources.swap(available);
+        loadedFingerprint = root.value("fingerprint").toString();
+        generatedAt = root.value("generated_at").toString().left(16).replace('T', ' ');
+        const auto old = sourceFilter->currentData();
+        QSignalBlocker block(sourceFilter);
+        sourceFilter->clear();
+        sourceFilter->addItem("Todas as fontes", "all");
+        auto names = sources.keys();
+        names.sort();
+        for (const auto &id : names) sourceFilter->addItem(sources[id].value("label").toString(id), id);
+        sourceFilter->setCurrentIndex(qMax(0, sourceFilter->findData(old)));
+        QStringList warnings;
+        for (const auto &warning : root.value("warnings").toArray()) warnings << warning.toString();
+        QString summary = QString("%1 pacotes  ·  %2 fontes  ·  %3").arg(entries.size()).arg(sources.size()).arg(generatedAt);
+        if (!warnings.isEmpty()) summary += "  ·  Falha em: " + warnings.join(", ");
+        indexStatus->setText(summary);
+        indexStatus->setToolTip(summary);
         return true;
     }
 
@@ -258,15 +322,8 @@ private:
     {
         const QString currentFingerprint = sha256File(repoDir + QStringLiteral("/flake.lock"));
         const bool loaded = loadIndex();
-        if (!loaded || (loadedFingerprint != currentFingerprint && !currentFingerprint.isEmpty())) {
-            startIndexer();
-        } else {
-            rebuildResults();
-            statusLabel->setText(QStringLiteral("Índice carregado: %1 pacotes (%2 fontes)%3")
-                                     .arg(entries.size())
-                                     .arg(sources.size())
-                                     .arg(generatedAt.isEmpty() ? QString() : QStringLiteral(" — gerado em ") + generatedAt));
-        }
+        if (loaded) rebuildResults();
+        if (!loaded || (loadedFingerprint != currentFingerprint && !currentFingerprint.isEmpty())) startIndexer();
     }
 
     void processIndexerStderr()
@@ -281,7 +338,7 @@ private:
             stderrBuffer.remove(0, newline + 1);
             if (!line.isEmpty()) {
                 lastIndexerLine = line;
-                statusLabel->setText(line);
+                indexStatus->setText(line.left(180));
             }
             newline = stderrBuffer.indexOf(QLatin1Char('\n'));
         }
@@ -295,7 +352,7 @@ private:
         refreshButton->setEnabled(false);
         lastIndexerLine.clear();
         stderrBuffer.clear();
-        statusLabel->setText(QStringLiteral("Gerando índice de pacotes... (a primeira vez pode levar alguns minutos)"));
+        indexStatus->setText(QStringLiteral("Gerando índice de pacotes... (a primeira vez pode levar alguns minutos)"));
 
         indexProc = new QProcess(this);
         indexProc->setProcessChannelMode(QProcess::SeparateChannels);
@@ -307,20 +364,18 @@ private:
                     indexProc->deleteLater();
                     indexProc = nullptr;
                     refreshButton->setEnabled(true);
-                    if (ok) {
-                        loadIndex();
+                    if (ok && loadIndex()) {
                         rebuildResults();
-                        statusLabel->setText(QStringLiteral("Índice atualizado: %1 pacotes (%2 fontes)")
-                                                 .arg(entries.size())
-                                                 .arg(sources.size()));
                     } else {
-                        statusLabel->setText(QStringLiteral("Falha ao gerar o índice: ") + lastIndexerLine);
+                        const QString reason = ok ? "Índice inválido" : lastIndexerLine;
+                        indexStatus->setText((entries.isEmpty() ? "Falha: " : "Usando índice anterior. Falha: ") + reason.left(160));
+                        indexStatus->setToolTip(reason);
                     }
                 });
         connect(indexProc, &QProcess::errorOccurred, this,
                 [this](QProcess::ProcessError error) {
                     if (error == QProcess::FailedToStart) {
-                        statusLabel->setText(QStringLiteral("Falha ao iniciar o indexador."));
+                        indexStatus->setText(QStringLiteral("Falha ao iniciar o indexador."));
                         indexProc->deleteLater();
                         indexProc = nullptr;
                         refreshButton->setEnabled(true);
@@ -331,84 +386,62 @@ private:
                            QStringLiteral("--output"), indexPath });
     }
 
-    bool sourceMatchesFilter(const QString &source) const
-    {
-        const QString filter = sourceFilter->currentData().toString();
-        if (filter == QStringLiteral("all")) {
-            return true;
-        }
-        if (filter == QStringLiteral("nixpkgs")) {
-            return source == QStringLiteral("nixpkgs");
-        }
-        if (filter == QStringLiteral("chaotic")) {
-            return source == QStringLiteral("chaotic");
-        }
-        if (filter == QStringLiteral("flakes")) {
-            return source != QStringLiteral("nixpkgs") && source != QStringLiteral("chaotic");
-        }
-        return true;
-    }
-
     void rebuildResults()
     {
-        results->clear();
-        const QString query = searchEdit->text().trimmed().toLower();
-        QVector<int> primary;
-        QVector<int> secondary;
-        primary.reserve(300);
-        secondary.reserve(300);
-
+        const QString source = sourceFilter->currentData().toString();
+        QString query = searchEdit->text().simplified().toLower();
+        if (query.startsWith("pkgs.")) query.remove(0, 5);
+        if (query.startsWith("nixpkgs#")) query.remove(0, 8);
+        const auto words = query.split(' ', Qt::SkipEmptyParts);
+        QVector<int> ranked[6];
         for (int i = 0; i < entries.size(); ++i) {
-            const PackageEntry &entry = entries.at(i);
-            if (!sourceMatchesFilter(entry.source)) {
-                continue;
-            }
-            if (query.isEmpty()) {
-                if (primary.size() < 300) {
-                    primary.append(i);
-                }
-                continue;
-            }
-            const QString nameHaystack = (entry.attr + QLatin1Char(' ') + entry.pname).toLower();
-            if (nameHaystack.contains(query)) {
-                if (primary.size() < 300) {
-                    primary.append(i);
-                }
-            } else if (entry.description.toLower().contains(query)) {
-                if (secondary.size() < 300 && secondary.size() < 300) {
-                    secondary.append(i);
-                }
-            }
+            const auto &e = entries.at(i);
+            if (source != "all" && e.source != source) continue;
+            if (!std::all_of(words.begin(), words.end(), [&](const auto &w) { return e.searchable.contains(w); })) continue;
+            int rank = 5;
+            if (query.isEmpty()) rank = 0;
+            else if (e.attrLower == query) rank = 0;
+            else if (e.nameLower == query) rank = 1;
+            else if (e.attrLower.startsWith(query) || e.nameLower.startsWith(query)) rank = 2;
+            else if (e.attrLower.contains(query) || e.nameLower.contains(query)) rank = 3;
+            else if (std::all_of(words.begin(), words.end(), [&](const auto &w) {
+                return e.attrLower.contains(w) || e.nameLower.contains(w);
+            })) rank = 4;
+            ranked[rank].append(i);
         }
+        hits.clear();
+        for (const auto &bucket : ranked) hits += bucket;
+        showPage(0);
+    }
 
-        QVector<int> hits = primary;
-        for (int index : secondary) {
-            if (hits.size() >= 300) {
-                break;
-            }
-            hits.append(index);
-        }
-
+    void showPage(int start)
+    {
+        offset = qMax(0, start);
+        const int end = qMin(offset + pageSize, int(hits.size()));
+        previous->setEnabled(offset > 0);
+        next->setEnabled(end < hits.size());
         results->setUpdatesEnabled(false);
-        for (int index : hits) {
-            const PackageEntry &entry = entries.at(index);
+        results->clear();
+        for (int row = offset; row < end; ++row) {
+            const int index = hits.at(row);
+            const auto &entry = entries.at(index);
             const QJsonObject info = sources.value(entry.source);
             const QString label = info.value(QStringLiteral("label")).toString(
                 entry.source == QStringLiteral("nixpkgs") ? QStringLiteral("nixpkgs unstable")
                                                           : entry.source);
             auto *item = new QTreeWidgetItem(results);
-            item->setText(0, entry.pname.isEmpty() ? entry.attr : entry.pname);
+            item->setText(0, entry.attr);
             item->setText(1, entry.version);
             item->setText(2, label);
             item->setData(0, Qt::UserRole, index);
-            item->setToolTip(0, entry.attr);
+            item->setToolTip(0, (entry.pname + " — " + entry.description).toHtmlEscaped());
         }
         results->setUpdatesEnabled(true);
 
         if (!hits.isEmpty()) {
             results->setCurrentItem(results->topLevelItem(0));
         } else {
-            currentCommandsPlain.clear();
+            commandChoice->clear();
             copyButton->setEnabled(false);
             if (entries.isEmpty()) {
                 details->setPlainText(QStringLiteral("Aguardando o índice de pacotes..."));
@@ -416,13 +449,8 @@ private:
                 details->setPlainText(QStringLiteral("Nenhum pacote encontrado para essa busca."));
             }
         }
-        if (query.isEmpty()) {
-            statusLabel->setText(QStringLiteral("%1 pacotes indexados — digite para filtrar").arg(entries.size()));
-        } else {
-            statusLabel->setText(QStringLiteral("%1 resultado(s) para \"%2\" (mostrando até 300)")
-                                     .arg(hits.size())
-                                     .arg(searchEdit->text().trimmed()));
-        }
+        statusLabel->setText(hits.isEmpty() ? "Nenhum resultado" :
+            QString("%1–%2 de %3 resultados").arg(offset + 1).arg(end).arg(hits.size()));
     }
 
     void showEntry(int index)
@@ -444,40 +472,56 @@ private:
             QString code;
         };
         QVector<Command> commands;
+        auto quote = [](QString arg) {
+            static const QRegularExpression simple("^[a-zA-Z0-9_:/#.+@=-]+$");
+            if (simple.match(arg).hasMatch()) return arg;
+            return "'" + arg.replace("'", "'\\''") + "'";
+        };
+        auto attrPath = entry.attr.split('.');
+        static const QRegularExpression identifier("^[a-zA-Z_][a-zA-Z0-9_'-]*$");
+        for (auto &part : attrPath) {
+            if (!identifier.match(part).hasMatch()) {
+                part.replace("\\", "\\\\").replace("\"", "\\\"").replace("${", "\\${");
+                part = "\"" + part + "\"";
+            }
+        }
+        const auto nixAttr = attrPath.join('.');
+        const auto installable = quote(ref + "#" + entry.attr);
         commands.append({ QStringLiteral("Testar sem instalar (nix shell)"),
-                          QStringLiteral("nix shell %1#%2").arg(ref, entry.attr) });
+                          QStringLiteral("nix shell %1").arg(installable) });
         commands.append({ QStringLiteral("Instalar no perfil (nix profile)"),
-                          QStringLiteral("nix profile add %1#%2").arg(ref, entry.attr) });
+                          QStringLiteral("nix profile add %1").arg(installable) });
 
         if (kind == QStringLiteral("nixpkgs")) {
             commands.append({ QStringLiteral("nix-shell clássico"),
                               QStringLiteral("nix-shell -p %1")
-                                  .arg(entry.pname.isEmpty() ? entry.attr : entry.pname) });
+                                  .arg(quote(nixAttr)) });
             commands.append({ QStringLiteral("No NixOS (environment.systemPackages)"),
-                              QStringLiteral("pkgs.%1").arg(entry.attr) });
+                              QStringLiteral("pkgs.%1").arg(nixAttr) });
         } else if (kind == QStringLiteral("chaotic")) {
             commands.append({ QStringLiteral("No NixOS (overlay chaotic já ativo)"),
-                              QStringLiteral("pkgs.%1").arg(entry.attr) });
+                              QStringLiteral("pkgs.%1").arg(nixAttr) });
         } else if (entry.source.startsWith(QStringLiteral("flake:"))) {
             const QString inputName = entry.source.mid(QStringLiteral("flake:").size());
             commands.append({ QStringLiteral("No NixOS (referenciando o input do flake)"),
-                              QStringLiteral("inputs.%1.packages.x86_64-linux.%2").arg(inputName, entry.attr) });
+                              QStringLiteral("inputs.%1.packages.x86_64-linux.%2").arg(inputName, nixAttr) });
         }
 
-        currentCommandsPlain.clear();
-        for (const Command &command : commands) {
-            currentCommandsPlain += QStringLiteral("# %1\n%2\n\n").arg(command.title, command.code);
-        }
+        const QString choice = commandChoice->currentText();
+        commandChoice->clear();
+        commandChoice->addItem("Atributo", entry.attr);
+        for (const auto &command : commands) commandChoice->addItem(command.title, command.code);
+        commandChoice->setCurrentIndex(qMax(0, commandChoice->findText(choice)));
         copyButton->setEnabled(true);
 
         QString html;
-        html += QStringLiteral("<h2 style=\"margin:0 0 4px 0;\">%1 <span style=\"font-weight:normal;color:#9fb0bc;\">%2</span></h2>")
+        html += QStringLiteral("<h2 style=\"margin:0 0 4px 0;\">%1 <span style=\"font-weight:normal;\">%2</span></h2>")
                     .arg(title.toHtmlEscaped(), entry.version.toHtmlEscaped());
         html += QStringLiteral("<p style=\"margin:4px 0;\"><b>Origem:</b> %1%2<br><b>Atributo:</b> <code>%3</code></p>")
                     .arg(label.toHtmlEscaped(),
                          rev.isEmpty()
                              ? QString()
-                             : QStringLiteral(" <span style=\"color:#8fa3b0;\">(rev %1)</span>")
+                              : QStringLiteral(" (rev %1)")
                                    .arg(rev.left(12).toHtmlEscaped()),
                          entry.attr.toHtmlEscaped());
         if (!entry.homepage.isEmpty()) {
@@ -489,15 +533,25 @@ private:
         }
         html += QStringLiteral("<h3 style=\"margin:14px 0 4px 0;\">Comandos</h3>");
         for (const Command &command : commands) {
-            html += QStringLiteral("<p style=\"margin:8px 0 2px 0;color:#b8c8d3;\">%1</p>"
-                                   "<pre style=\"margin:0;background-color:#0b1217;padding:8px;\"><code>%2</code></pre>")
+            html += QStringLiteral("<p style=\"margin:10px 0 3px 0;\"><b>%1</b></p>"
+                                   "<p style=\"margin:0 0 8px 0;\"><code>%2</code></p>")
                         .arg(command.title.toHtmlEscaped(), command.code.toHtmlEscaped());
         }
         if (kind == QStringLiteral("chaotic")) {
-            html += QStringLiteral("<p style=\"margin-top:10px;color:#8fa3b0;\">Dica: o overlay do chaotic já está ativo no teu NixOS; "
+            html += QStringLiteral("<p style=\"margin-top:10px;\">Dica: o overlay do chaotic já está ativo no teu NixOS; "
                                    "usar <code>pkgs.&lt;nome&gt;</code> direto em <code>environment.systemPackages</code> costuma ser o mais simples.</p>");
         }
         details->setHtml(html);
+    }
+
+    void reloadPalette()
+    {
+        auto config = KSharedConfig::openConfig(QStringLiteral("kdeglobals"));
+        config->reparseConfiguration();
+        QApplication::setPalette(KColorScheme::createApplicationPalette(config));
+        const QString css = styleSheet();
+        setStyleSheet(QString());
+        setStyleSheet(css);
     }
 
     QString repoDir;
@@ -505,6 +559,8 @@ private:
     QString indexPath;
     QString loadedFingerprint;
     QString generatedAt;
+    QFileSystemWatcher *paletteWatcher = nullptr;
+    QTimer *paletteReload = nullptr;
 
     QVector<PackageEntry> entries;
     QHash<QString, QJsonObject> sources;
@@ -521,7 +577,12 @@ private:
     QProcess *indexProc = nullptr;
     QString stderrBuffer;
     QString lastIndexerLine;
-    QString currentCommandsPlain;
+    QComboBox *commandChoice;
+    QLabel *indexStatus;
+    QPushButton *previous, *next;
+    QVector<int> hits;
+    static constexpr int pageSize = 100;
+    int offset = 0;
 };
 
 } // namespace

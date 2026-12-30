@@ -10,8 +10,8 @@ flake.nix                    # inputs: nixpkgs, chaotic, nix-cachyos-eac, twinta
 hosts/yuhw-pc/default.nix    # configuração da máquina, overlays e pacotes do sistema
 hosts/yuhw-pc/hardware-configuration.nix  # gerado; não editar à mão
 modules/boot/eac.nix         # kernel EAC/CachyOS e Secure Boot
-modules/boot/vfio.nix        # especialização windows-vfio e kernel não-EAC
-modules/desktop/kde.nix      # Plasma (fallback/padrão do SDDM), KWin, tema GTK, Material You, utilitários KDE e symlinks rx7600/rx5500
+modules/boot/vfio.nix        # (arquivado/desativado) especialização windows-vfio e kernel não-EAC
+modules/desktop/kde.nix      # Plasma (fallback/padrão do SDDM), KWin, tema GTK, Material You, utilitários KDE
 modules/desktop/umbriel.nix  # sessão Umbriel (Wayland): configs, scripts wildos-*, pacotes e env da sessão
 modules/gaming/default.nix   # Steam/Heroic/Bottles, gravação, jogos, Waydroid
 modules/apps/nix-updater.nix # autostart do atualizador na bandeja
@@ -101,32 +101,25 @@ pkgs/nix-package-browser/    # buscador Qt de pacotes (nixpkgs/chaotic/flakes)
   comentado em `hosts/yuhw-pc/default.nix` (ou desative `blurEnabled=false` em
   `~/.config/kwinrc`). O KWin fica no pacote padrão do nixpkgs.
 
-### GPU primária do KWin
+### GPU única (RX 7600)
 
-- `modules/desktop/kde.nix` define `KWIN_DRM_DEVICES=/dev/dri/rx7600:/dev/dri/rx5500`:
-  a RX 7600 (primeira/primária) e a RX 5500 XT (secundária) são encontradas por
-  symlinks estáveis criados via udev pelo ID PCI (`1002:7480` e `1002:7340`),
-  independentes do número `cardN`/`renderD*`.
-- Não usar `by-path/pci-0000:0a:00.0-card` aqui: o KWin separa a lista por `:`
-  e quebra os caminhos (foi o que deixou o greeter do SDDM sem saída/tela preta).
-- Também não confiar em `/dev/dri/card2:/dev/dri/card1`: a numeração muda
-  conforme o boot. No boot normal a RX 7600 é `card2`; no `windows-vfio` (onde
-  a RX 5500 XT fica no `vfio-pci`) a RX 7600 é `card0`. Com os symlinks udev o
-  KWin acha a RX 7600 nos dois casos; no `windows-vfio` o symlink `rx5500`
-  simplesmente não existe e é ignorado.
-- Sem isso o KWin pegava a RX 5500 XT (`card1`) como compositora, mesmo com a
-  tela principal na RX 7600.
-- Depois de mudar a regra udev, conferir os links:
-  ```bash
-  ls -l /dev/dri/rx7600 /dev/dri/rx5500
-  ```
-- Para conferir depois do login/reboot:
+- A **RX 5500 XT foi removida do PC**. O sistema agora tem só a **RX 7600**
+  (`1002:7480`). Não há mais forçação de GPU global (`DRI_PRIME`,
+  `MESA_VK_DEVICE_SELECT`), nem `KWIN_DRM_DEVICES`, nem symlinks udev
+  `rx7600`/`rx5500`: KWin/Plasma, Umbriel, Vulkan e Mesa detectam a única
+  GPU sozinhos.
+- O **GPU Launcher** está **desativado/arquivado**: os arquivos continuam em
+  `pkgs/gpu-launcher/` e `modules/apps/gpu-launcher.nix`, mas o módulo não é
+  mais importado em `hosts/yuhw-pc/default.nix` (não é instalado no sistema).
+  A escolha salva por app continua em `~/.config/gpu-launcher/state.ini`.
+- Para conferir a GPU do KWin depois do login/reboot:
   ```bash
   qdbus org.kde.KWin /KWin supportInformation | grep 'OpenGL renderer'
   ```
   Deve mostrar `AMD Radeon RX 7600`.
-- Para mudar a ordem no futuro, altere o `KWIN_DRM_DEVICES` (primeiro caminho
-  = GPU primária); não precisa trocar cabos HDMI.
+- O endereço PCI pode mudar se a placa for movida de slot; nesse caso ajuste
+  o `GpuSpec` `rx7600` em `pkgs/gpu-launcher/gpu-launcher.cpp` (agora o
+  caminho real é `/dev/dri/by-path/pci-0000:08:00.0-render`, `renderD128`).
 
 ### Sessão Umbriel (Wayland) — Wild OS Glass
 
@@ -134,19 +127,20 @@ O Plasma/KDE continua sendo a sessão padrão do SDDM e o fallback; o Umbriel
 é a sessão alternativa com a barra/menus/tema próprios (`programs.umbriel.enable`
 em `modules/desktop/umbriel.nix`).
 
-- **GPUs e monitores**
-  - `modules/desktop/umbriel.nix` define
-    `WLR_DRM_DEVICES=/dev/dri/rx7600:/dev/dri/rx5500` no serviço de usuário
-    `umbriel` (mesma ordem dos symlinks udev criados em `modules/desktop/kde.nix`).
-  - **HDMI-A-2 = RX 7600** (Stargate, monitor principal): `1920x1080@75`,
+- **GPU e monitor**
+  - Só existe a RX 7600; `modules/desktop/umbriel.nix` **não define mais**
+    `WLR_DRM_DEVICES` nem `WLR_RENDER_DRM_DEVICE` (o wlroots/umbrielfx
+    detectam a GPU sozinhos). Antes o caminho by-path `0000:0a:00.0`
+    apontava para a topologia antiga e derrubava o Umbriel depois que a
+    5500 XT saiu.
+  - O único monitor conectado é o **HDMI-A-1** (o conector do monitor que
+    antes era HDMI-A-2 mudou de nome com a GPU única): `1920x1080@75`,
     posição `[0, 0]`, `focus_at_startup = true`, scale `1.0`;
-    `xwayland_primary_output = "HDMI-A-2"`.
-  - **HDMI-A-1 = RX 5500 XT** (Wanlida, monitor à esquerda):
-    `1920x1080` (60Hz), posição `[-1920, 0]`, scale `1.0`.
-  - Ligar o PC só com o HDMI da RX 7600 funciona: o principal fica na origem
-    `[0, 0]` e a saída desconectada é ignorada. Não dependa de posições
-    positivas para o monitor principal.
+    `xwayland_primary_output = "HDMI-A-1"`. Não existe mais seção
+    `[output."HDMI-A-2"]` nem posição negativa.
   - Conferir ao vivo: `umbriel outputs` (ou `umbriel outputs --json`).
+  - Se algum dia outra GPU for adicionada, aí sim voltar a configurar
+    `WLR_DRM_DEVICES`/`KWIN_DRM_DEVICES` (e o GPU Launcher).
 - **Arquivos de configuração**
   - `pkgs/umbriel/config.toml` → `/etc/xdg/umbriel/config.toml` (`layout`,
     aparência/blur, outputs, keybinds, autostart, env, `[include.optional]`
@@ -157,10 +151,22 @@ em `modules/desktop/umbriel.nix`).
   - `pkgs/umbriel/templates/{waybar-style.css,rofi-wildos.rasi,swaync.css}`
     são renderizados com `renderTemplate` (paleta padrão antes do pywal) para
     `/etc/xdg/...` e também expostos como `.in` para o `wildos-theme`.
-  - Scripts em `pkgs/umbriel/scripts/wildos-*.sh` são embrulhados por `mkTool`
-    (`writeShellApplication`) com `runtimeInputs`; se um script passar a usar
-    um comando novo, adicione o pacote correspondente ali. O build também roda
-    shellcheck nos scripts.
+  - Os scripts `pkgs/umbriel/scripts/wildos-*.sh` usam `writeShellApplication`
+    (em geral via `mkTool`). Declare comandos novos em `runtimeInputs`.
+    O build também roda shellcheck nos scripts.
+- **Foco e opacidade**
+  - `input.focus.follows_mouse = "sloppy"` muda o foco ao entrar em outra
+    janela. O foco por teclado continua até o mouse se mover; passar sobre
+    uma flutuante não a levanta. Para usar só clique/teclado, troque por `"off"`.
+  - Janelas comuns sem foco ficam a 90% com desfoque. As regras preservam
+    100% para maximização, tela cheia, Picture-in-Picture, conteúdo Wayland
+    `game`/`video`, players, Gamescope, `steam_app_*` e IDs terminados em
+    `.exe` (inclui programas Wine). Painéis e menus de camada ficam de fora.
+  - O Umbriel 1.1.0 separa `fullscreen` (`Mod+F`) de `windowed_fullscreen`
+    (`Mod+Alt+F`). `wildosUmbriel` em `modules/desktop/umbriel.nix` estende
+    `opaque_fullscreen` aos dois. Ao atualizar o compositor, confira
+    `View::effectiveOpacity` e `View::setWindowedFullscreen` e remova o ajuste
+    se o upstream já cobrir esse caso. Mudanças no binário exigem novo login.
 - **Tema/pywal**
   - `wildos-theme` (chamado com `--ensure` no autostart) lê o wallpaper atual
     (`~/.config/wildos/wallpaper`, com fallback para o Plasma/SDDM), roda
@@ -169,18 +175,39 @@ em `modules/desktop/umbriel.nix`).
     kitty (`~/.config/kitty/material-you.conf`), GTK 3/4
     (`~/.config/gtk-3.0|4.0/material-you.css`), Qt5/Qt6 (`pywal.conf`),
     KDE (`~/.local/share/color-schemes/WildOSPywal.colors` + `kdeglobals`),
-    Umbriel (`~/.config/umbriel/colors.toml`) e o tema de ícones
-    `~/.local/share/icons/WildOS-Breeze` (Breeze recolorido com o accent).
+    Umbriel (`~/.config/umbriel/colors.toml`) e os temas `WildOS-Papirus`
+    e `WildOS-Breeze` em `~/.local/share/icons/`. O `wildos-icon-picker restore`
+    sincroniza a escolha salva em `~/.config/wildos/icon-theme` com GTK,
+    GSettings, Qt e KDE. O `wildos-rofi` lê a mesma escolha. Sem escolha
+    salva, o padrão é `WildOS-Papirus`. Para alternar use `Mod+Shift+I`.
   - Em troca de wallpaper (`wildos-wallpaper-pick`), o picker grava
     `~/.config/wildos/wallpaper` e aplica o `swaybg` **primeiro**, em um
     serviço systemd transiente próprio (`wildos-detach` + `wildos-wallpaper`);
     o `wildos-wallpaper` encerra instâncias antigas tanto de `swaybg` quanto
     de `.swaybg-wrapped` (wrapper do Nix) antes de subir a nova. Só depois
-    roda o `wildos-theme --force`, que gera as cores (a recolorização dos
-    ~5.323 SVGs do `WildOS-Breeze` roda em paralelo via `xargs -P`), recarrega
-    a Waybar com `SIGUSR2` (sem matar o processo, preservando os ícones SNI),
-    aplica o CSS do SwayNC com `swaync-client -rs` e reinicia
-    `xdg-desktop-portal-gtk.service` para os diálogos GTK/Electron.
+    roda o `wildos-theme --force`, que aplica primeiro as cores rápidas
+    (CSS/GTK/Qt/KDE/Umbriel/kitty). A Waybar observa `waybar.css` com
+    `reload_style_on_change`, mantendo o host da bandeja ativo. O script
+    aplica o CSS do SwayNC com
+    `swaync-client -rs`, reinicia `xdg-desktop-portal-gtk.service` para os
+    diálogos GTK/Electron e reinicia o agente Polkit KDE (ele lê a paleta do
+    `kdeglobals` só ao iniciar). Em seguida `scripts/wildos-icons.py` recolore
+    as pastas padrão do Papirus-Dark, preservando variantes explícitas,
+    e os SVGs `ColorScheme-Accent` do Breeze escuro. O ícone `org.kde.dolphin`
+    acompanha o accent no Rofi e na Waybar: o seletor gera
+    `~/.config/wildos/dolphin-<hash>.svg` e troca a URL no CSS (o GTK guarda
+    imagens CSS pelo caminho), atualizando a pasta ao mudar tema ou wallpaper.
+    Os ícones de terminal e de rede da Waybar também usam o accent (a rede
+    desconectada continua em `@URGENT@`). O CSS já é renderizado com o ícone
+    versionado gerado por `wildos-icons --dolphin`, então a pasta muda junto
+    com o terminal. Os apps Qt próprios (`nix-updater-tray` e
+    `nix-package-browser`) observam mudanças de `kdeglobals` e reaplicam
+    `KColorScheme::createApplicationPalette`, atualizando a paleta ao vivo.
+    No Breeze, as ações têm prioridade
+    sobre nomes parciais de aplicativos (ex.: `go-previous` antes de `go`).
+    `wildos-icon-picker refresh` sinaliza ao KIconLoader e atualiza o CSS
+    sem reiniciar a Waybar. A geração usa a cor e os caminhos da
+    Nix Store como chave de cache e troca a pasta pronta com `mv --exchange`.
   - As miniaturas do picker ficam em `~/.cache/wildos/wallpaper-thumbs` com
     nome em hash do caminho relativo (aceita vírgula/pipe/espaços no nome do
     arquivo sem quebrar o `icon` do rofi).
@@ -194,12 +221,30 @@ em `modules/desktop/umbriel.nix`).
     monitor, com layout do teclado (`--show-keyboard-layout`) e contagem de
     tentativas erradas.
 - **Waybar, SwayNC e bandeja**
-  - `wildos-waybar` inicia a Waybar como filho em background e, ao reiniciar,
-    salva os itens `RegisteredStatusNotifierItems` do
-    `org.kde.StatusNotifierWatcher` e re-registra cada serviço no watcher novo
-    depois que a barra sobe (senão JamesDSP, KDE Connect, Sunshine, MEGAsync e
-    nix-updater somem da tray). Precisa de `pkgs.systemd` (`busctl`) nos
-    `runtimeInputs`.
+  - `wildos-waybar` ativa `statusnotifierwatcher` no kded6 antes de abrir a
+    barra. Assim o registro de ícones sobrevive ao reinício da Waybar.
+    O script também salva e recupera itens ausentes via `busctl` se o
+    responsável pelo registro mudar. Evite desativar o watcher no `kded5rc`.
+  - A sessão Umbriel inclui `/etc/xdg/wildos/umbriel-kde` em `XDG_CONFIG_DIRS`
+    para evitar que o kded aplique temas e atalhos do Plasma. O diretório
+    sai da lista ao encerrar a sessão. O Plasma mantém seus próprios padrões.
+  - O indicador do OpenCode usa a sessão principal ativa mais recente ou,
+    sem atividade, a última atualizada. A variante aparece no tooltip.
+    OpenCode, Mixer e Desligar são abertos pela Central. O botão de áudio
+    da barra alterna o mudo e a rolagem ajusta o volume. Na Central,
+    **Pegar cor** copia a cor da tela em hexadecimal.
+  - `wildos-panel system` e `wildos-panel network` abrem os painéis GTK
+    da Waybar (`pkgs/umbriel/panel/`). Fecham com Esc, × ou clique fora.
+    O painel Sistema lê psutil e sysfs a cada segundo, guarda até 60
+    amostras em memória e mostra o uso de `/` na aba Discos. Os volumes
+    locais montados aparecem nos detalhes. O painel de rede usa libnm
+    para listar interfaces, IPs, gateway e DNS. Selecione uma interface
+    para copiar o primeiro IPv4 (ou IPv6 se não houver IPv4). Remmina
+    fica nesse painel e **Conexões** abre o editor do NetworkManager.
+    Ambos leem as cores do Umbriel ao abrir e encerram a coleta ao fechar.
+  - O ícone do clipboard fica entre rede e Caffeine na Waybar.
+    O clipboard comum é preservado por `wl-clip-persist` até 32 MiB por
+    seleção. `Mod+Shift+V` abre o histórico do `cliphist`.
   - Reinicie Waybar/SwayNC manualmente com
     `umbriel msg spawn wildos-waybar` / `umbriel msg spawn wildos-swaync`.
   - O SwayNC usa o config próprio em `/etc/xdg/wildos/swaync-config.json` e o
@@ -308,7 +353,7 @@ reinstalar o sistema ou perder o home, recrie (ou regenere, onde indicado):
   - `~/.cache/wal/colors.json` (paleta do pywal).
   - `~/.config/umbriel/colors.toml` (cores do próprio Umbriel, gerada pelo
     `wildos-theme` e incluída pelo `config.toml` via `[include.optional]`).
-  - `~/.local/share/icons/WildOS-Breeze` (tema de ícones Breeze recolorido),
+  - `~/.local/share/icons/WildOS-{Papirus,Breeze}` (temas recoloridos),
     `~/.config/gtk-3.0/material-you.css`, `~/.config/gtk-4.0/material-you.css`,
     `~/.config/kitty/material-you.conf`, `~/.config/qt5ct/pywal.conf`,
     `~/.config/qt6ct/pywal.conf` e
@@ -360,7 +405,10 @@ reinstalar o sistema ou perder o home, recrie (ou regenere, onde indicado):
         (58.880 bytes, validado); precisa continuar existindo nesse caminho
         para o `romfile` ser adicionado.
     - Ao atualizar o WinBoat/nixpkgs, revisar os patches no fonte.
-  - GPUs e boot: a máquina tem duas placas:
+  - GPUs e boot (histórico — a RX 5500 XT foi removida do PC em 29/12/2026 e
+    a especialização `windows-vfio` foi desativada/arquivada: o módulo
+    `modules/boot/vfio.nix` não é mais importado no host): a máquina tinha
+    duas placas:
     - **RX 7600** (`1002:7480` + áudio `1002:ab30`) em `0a:00.0/0a:00.1`,
       slot de cima em x16, `boot_vga=1`; é a GPU principal do KDE/Linux no
       boot normal (`modules/boot/eac.nix`, kernel CachyOS EAC padrão).
@@ -414,21 +462,28 @@ reinstalar o sistema ou perder o home, recrie (ou regenere, onde indicado):
 ## Atualizador na bandeja (`nix-updater-tray`)
 
 - Pacote: `pkgs/nix-updater/` (Qt6 Widgets) e módulo `modules/apps/nix-updater.nix`.
-- Serviço de usuário: `systemd.user.services.nix-updater-tray` (autostart em
-  `graphical-session.target`).
+- O serviço de usuário `nix-updater-tray.service` inicia com `--tray` no
+  `graphical-session.target`. Sem essa opção, o atalho **Atualizador do
+  sistema** abre a mesma janela da bandeja via socket local do Qt.
 - Comportamento:
   - verifica atualizações ao iniciar e a cada 6 h, rodando `nix flake update`
     numa cópia temporária de `flake.nix`/`flake.lock` (não mexe no repo);
   - mostra ícone laranja/notificação na bandeja quando há atualização;
-  - **botão direito** no ícone abre o menu com: **Atualizar sistema agora**,
-    **Verificar atualizações**, **Ver último log**, **Sair** (no Wayland o
-    clique esquerdo não abre o menu popup);
-  - **Atualizar sistema agora** roda `nix flake update` no repo (como seu
+  - clique esquerdo abre a janela; clique direito oferece abrir, verificar
+    ou sair. Fechar a janela mantém o serviço e o progresso na bandeja;
+  - **Verificar** compara as revisões e mostra erros de consulta.
+    **Rebuild** aplica só a configuração local. Ambas as ações que alteram
+    o sistema exigem confirmação; a senha é solicitada pelo Polkit;
+  - **Atualizar e aplicar** salva uma cópia de `flake.lock` em
+    `~/.local/state/nix-updater-tray/flake.lock.<data-hora>`, roda
+    `nix flake update` no repo (como seu
     usuário) e depois `/run/wrappers/bin/pkexec nixos-rebuild switch --flake
     /home/Yuhw/nix-conf#yuhw-pc` (senha no diálogo do polkit, sem terminal;
     precisa ser o wrapper setuid em `/run/wrappers/bin/pkexec`, não o binário
     de `/run/current-system/sw/bin/pkexec`).
-  - o log fica em `~/.local/state/nix-updater-tray/last.log`.
+  - o log fica em `~/.local/state/nix-updater-tray/last.log`. Se o switch
+    falhar ou for cancelado, o lock atualizado pode permanecer no repositório.
+    Revise o log e use **Rebuild** para tentar novamente sem atualizar os inputs.
 - Se o `flake.lock` estiver com dono root (por causa de `sudo nix flake
   update`), o passo de atualização do lock pelo tray falha; rode
   `sudo chown Yuhw:users ~/nix-conf/flake.lock` ou continue usando
@@ -441,9 +496,11 @@ reinstalar o sistema ou perder o home, recrie (ou regenere, onde indicado):
 - Fontes indexadas: **nixpkgs unstable**, **chaotic (Nyx)**, inputs do
   `flake.lock` que expõem `packages.x86_64-linux` (twintaillauncher,
   nix-cachyos-eac) e os pacotes do próprio flake `nix-conf`.
-- Busca por nome/atributo/descrição, filtro por fonte; ao selecionar mostra
-  origem, versão, descrição e comandos prontos para copiar (`nix shell`,
-  `nix profile add`, `nix-shell -p` e snippet `pkgs.<attr>`).
+- `Ctrl+F` foca a busca. Combine termos ou cole `pkgs.<atributo>` ou
+  `nixpkgs#<atributo>`. Nomes exatos aparecem primeiro. Cada fonte tem
+  seu próprio filtro e os resultados são paginados de 100 em 100.
+  Use a lista ao lado de **Copiar** para escolher o atributo ou um único
+  comando (`nix shell`, `nix profile add`, `nix-shell -p` ou trecho NixOS).
 - Índice em `~/.cache/nix-package-browser/index.json`, com fingerprint do
   `flake.lock`; quando o lock muda o app regenera em segundo plano (leva ~2–3
   min por causa do `nix search` do nixpkgs) e continua usando o índice antigo
@@ -471,7 +528,9 @@ reinstalar o sistema ou perder o home, recrie (ou regenere, onde indicado):
   `systemctl --user restart google-drive-mount.service`.
 - **Backup da home:** `systemd.user.services.google-drive-backup` +
   `systemd.user.timers.google-drive-backup` (semanal, domingo às 03:00, com
-  `Persistent=true`). O comando `google-drive-backup` também pode ser rodado
+  `Persistent=true`). O serviço envia notificações desktop via `notify-send`
+  de **Backup iniciado** e **Backup finalizado** (ou **Backup falhou**).
+  O comando `google-drive-backup` também pode ser rodado
   à mão; usa `rclone copy` (não apaga no Drive o que for removido localmente)
   de `~/` para `gdrive:Backup-yuhw-pc/home`, com `--filter-from` do filtro:
   - exclui `.cache`, lixeira, caches genéricos de apps (Chrome/Electron),

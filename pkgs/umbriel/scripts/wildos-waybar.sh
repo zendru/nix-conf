@@ -1,5 +1,6 @@
 # Apps abertos pelos módulos da barra herdam este env (Qt/KDE com pywal).
 export QT_QPA_PLATFORMTHEME=kde
+config="${WAYBAR_CONFIG:-/etc/xdg/waybar/config}"
 style="/etc/xdg/waybar/style.css"
 if [ -r "$HOME/.config/wildos/waybar.css" ]; then
   style="$HOME/.config/wildos/waybar.css"
@@ -32,25 +33,21 @@ register_sni_items() {
 
 # Garante que o SwayNC com o tema Wild OS esteja no ar antes da Waybar;
 # assim o swaync-client não ativa a instância padrão via D-Bus.
-if ! pgrep -f 'swaync -c /etc/xdg/wildos/swaync-config.json' >/dev/null 2>&1; then
-  nohup wildos-swaync >/dev/null 2>&1 &
-  for _ in $(seq 1 20); do
-    pgrep -f 'swaync -c /etc/xdg/wildos/swaync-config.json' >/dev/null 2>&1 && break
-    sleep 0.15
-  done
-fi
+wildos-swaync || true
 
-# A Waybar é dona do StatusNotifierWatcher; vários apps só se registram uma vez
-# e não voltam sozinhos quando ela reinicia. Guarda os itens atuais e
-# re-registra no watcher novo depois que a barra sobe.
+# Deixa o registro dos ícones fora da barra. O kded pode reservar o nome
+# D-Bus mesmo sem o módulo carregado, por isso ativamos o módulo explicitamente.
+# Sem kded, a própria Waybar assume o registro e restauramos os itens salvos.
 old_sni="$(sni_items)"
+busctl --user --timeout=5s call org.kde.kded6 /kded org.kde.kded6 \
+  loadModule s statusnotifierwatcher >/dev/null 2>&1 || true
 pkill -x '.waybar-wrapped' 2>/dev/null || true
 for ((i = 0; i < 20; i++)); do
   pgrep -x '.waybar-wrapped' >/dev/null 2>&1 || break
   sleep 0.1
 done
 
-waybar -c /etc/xdg/waybar/config -s "$style" &
+waybar -c "$config" -s "$style" &
 waybar_pid=$!
 
 for ((i = 0; i < 50; i++)); do

@@ -15,11 +15,11 @@ notificationwindow, blankwindow {
 }
 
 :root {
-  --cc-bg: @BG_TRANS@;
+  --cc-bg: @BG@;
   --noti-border-color: @BORDER@;
   --noti-bg-darker: @BG@;
-  --noti-bg-hover: @CARD_HOVER@;
-  --noti-bg-focus: @ACCENT_SOFT@;
+  --noti-bg-hover: @BG@;
+  --noti-bg-focus: @BG@;
   --noti-close-bg: @CARD_HOVER@;
   --noti-close-bg-hover: @URGENT@;
   --text-color: @FG@;
@@ -34,11 +34,11 @@ notificationwindow, blankwindow {
 }
 
 .control-center {
-  background: @BG_TRANS@;
+  background: @BG@;
   border: 1px solid @ACCENT_BORDER@;
   border-radius: 24px;
   padding: 16px;
-  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55);
+  box-shadow: none;
 }
 
 .control-center .control-center-list {
@@ -53,14 +53,14 @@ notificationwindow, blankwindow {
 .floating-notifications .notification,
 .control-center .control-center-list .notification,
 .notification-row .notification-background .notification {
-  background: @ACCENT_SOFT@;
+  background: @BG@;
   border: 1px solid @ACCENT_BORDER@;
   border-radius: 18px;
   color: @FG@;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+  box-shadow: none;
 }
 
-.floating-notifications .notification {
+.floating-notifications .notification-background .notification {
   margin: 8px 16px;
 }
 
@@ -81,7 +81,7 @@ notificationwindow, blankwindow {
 }
 
 .notification-row .notification-background .notification:hover {
-  background: @CARD_HOVER@;
+  background: @BG@;
 }
 
 .notification-row .notification-background .notification .notification-default-action {
@@ -165,7 +165,7 @@ notificationwindow, blankwindow {
 
 .notification-row .notification-background .notification .notification-default-action:hover,
 .control-center .control-center-list .notification .notification-default-action:hover {
-  background: @CARD_HOVER@;
+  background: transparent;
 }
 
 .notification-row .notification-background .notification .notification-content .text-box .summary {
@@ -189,6 +189,15 @@ notificationwindow, blankwindow {
 .close-button:hover {
   background: @URGENT@;
   color: @ACCENT_FG@;
+}
+
+.floating-notifications .close-button {
+  margin-top: 14px;
+  margin-right: 22px;
+}
+
+.floating-notifications .notification-row .notification-background .notification .notification-default-action {
+  padding-right: 36px;
 }
 
 .widget {
@@ -261,38 +270,53 @@ notificationwindow, blankwindow {
   color: @ACCENT@;
 }
 
-.widget-volume {
+.widget-volume,
+.widget-slider {
   background: @CARD_BG@;
   border: 1px solid @ACCENT_BORDER_SOFT@;
   border-radius: 16px;
   padding: 8px 12px;
 }
 
+.widget-volume > box > label,
+.widget-slider label {
+  min-width: 76px;
+}
+
+.widget-slider {
+  padding-right: 48px;
+}
+
 .widget-volume row image {
+  -gtk-icon-size: 20px;
+  min-width: 32px;
   color: @ACCENT@;
 }
 
-.widget-volume scale highlight {
+.widget-volume scale highlight,
+.widget-slider scale highlight {
   background: @ACCENT@;
 }
 
-.widget-volume scale trough {
+.widget-volume scale trough,
+.widget-slider scale trough {
   background: @BG_HOVER@;
 }
 
 .per-app-volume {
   background: transparent;
   color: @FG@;
+  margin: 4px 0 0;
+}
+
+.widget-volume row {
+  min-height: 32px;
+  padding: 0 4px;
 }
 
 .widget-buttons-grid {
   background: transparent;
   padding: 2px;
-}
-
-.widget-volume {
-  border-radius: 999px;
-  padding: 8px 18px;
 }
 
 /* O tema GTK (libadwaita) pinta o flowboxchild no hover com raio 9px,
@@ -325,9 +349,9 @@ notificationwindow, blankwindow {
   border: 1px solid @ACCENT_BORDER_SOFT@;
   border-radius: 999px;
   color: @FG@;
-  padding: 10px 16px;
-  min-height: 40px;
-  min-width: 160px;
+  padding: 6px 12px;
+  min-height: 34px;
+  min-width: 150px;
   font-size: 13px;
   font-weight: 500;
   outline: none;

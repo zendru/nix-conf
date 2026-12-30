@@ -22,7 +22,7 @@
   "fit-to-screen": false,
   "relative-timestamps": true,
   "control-center-width": 410,
-  "control-center-height": 720,
+  "control-center-height": 780,
   "notification-window-width": 420,
   "keyboard-shortcuts": true,
   "notification-grouping": false,
@@ -43,6 +43,7 @@
     "dnd",
     "mpris",
     "volume",
+    "slider#microfone",
     "buttons-grid",
     "notifications"
   ],
@@ -67,6 +68,16 @@
       "label": "Volume",
       "show-per-app": true
     },
+    "slider#microfone": {
+      "label": "Microfone",
+      "min": 0,
+      "max": 100,
+      "min_limit": 0,
+      "max_limit": 100,
+      "value_scale": 0,
+      "cmd_getter": "LC_ALL=C wpctl get-volume @DEFAULT_AUDIO_SOURCE@ | LC_ALL=C awk '/^Volume:/ { print int($2 * 100 + 0.5) }'",
+      "cmd_setter": "LC_ALL=C wpctl set-volume @DEFAULT_AUDIO_SOURCE@ $value% && if [ $value -gt 0 ]; then wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0; fi"
+    },
     "buttons-grid": {
       "buttons-per-row": 2,
       "actions": [
@@ -86,23 +97,35 @@
         },
         {
           "label": "󰸉  Wallpaper",
-          "command": "wildos-detach wallpaper-pick wildos-wallpaper-pick"
+          "command": "swaync-client -cp; wildos-detach wallpaper-pick wildos-wallpaper-pick"
         },
         {
           "label": "󰉏  Ícones",
-          "command": "wildos-detach icon-picker wildos-icon-picker"
+          "command": "swaync-client -cp; wildos-detach icon-picker wildos-icon-picker"
         },
         {
           "label": "󰄀  Captura",
-          "command": "wildos-detach screenshot wildos-screenshot region"
+          "command": "swaync-client -cp; wildos-detach screenshot wildos-screenshot region"
+        },
+        {
+          "label": "󰈊  Pegar cor",
+          "command": "swaync-client -cp; wildos-detach colorpicker wildos-colorpicker"
+        },
+        {
+          "label": "󰅩  OpenCode",
+          "command": "swaync-client -cp; wildos-detach opencode opencode-desktop"
         },
         {
           "label": "󰚩  Antigravity",
-          "command": "wildos-detach antigravity-web antigravity-web-open"
+          "command": "swaync-client -cp; wildos-detach antigravity-web antigravity-web-open"
+        },
+        {
+          "label": "󰕾  Mixer",
+          "command": "swaync-client -cp; wildos-detach mixer pavucontrol"
         },
         {
           "label": "󰐥  Desligar",
-          "command": "wildos-detach power-menu wildos-power-menu"
+          "command": "swaync-client -cp; wildos-detach power-menu wildos-power-menu"
         }
       ]
     },

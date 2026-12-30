@@ -1,9 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Atualizador do sistema
-Comment=Atualizador do sistema na bandeja (flake update + rebuild)
+Comment=Verificar atualizações, aplicar a configuração NixOS e acompanhar o progresso
 Exec=nix-updater-tray
 Icon=nix-updater-tray
-NoDisplay=true
+Terminal=false
+Keywords=NixOS;Update;Rebuild;Flake;
 StartupNotify=false
 Categories=System;

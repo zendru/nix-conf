@@ -3,11 +3,12 @@
   stdenv,
   pkg-config,
   qt6,
+  kdePackages,
 }:
 
 stdenv.mkDerivation {
   pname = "nix-updater-tray";
-  version = "1.0.0";
+  version = "1.1.0";
 
   dontUnpack = true;
 
@@ -18,6 +19,8 @@ stdenv.mkDerivation {
   buildInputs = [
     qt6.qtbase
     qt6.qtwayland
+    kdePackages.kcolorscheme
+    kdePackages.kconfig
   ];
 
   buildPhase = ''
@@ -25,9 +28,15 @@ stdenv.mkDerivation {
     $CXX -std=c++20 -O2 -fPIC \
       -DNIX_CONF_DIR='"/home/Yuhw/nix-conf"' \
       -DNIX_UPDATER_ICON_DIR="\"$out/share/nix-updater\"" \
-      $(pkg-config --cflags Qt6Widgets) \
+      $(pkg-config --cflags Qt6Widgets Qt6Network) \
+      -I${kdePackages.kcolorscheme.dev}/include/KF6/KColorScheme \
+      -I${kdePackages.kconfig.dev}/include/KF6/KConfigCore \
+      -I${kdePackages.kconfig.dev}/include/KF6/KConfigGui \
+      -I${kdePackages.kconfig.dev}/include/KF6/KConfig \
       ${./nix-updater-tray.cpp} -o nix-updater-tray \
-      $(pkg-config --libs Qt6Widgets)
+      $(pkg-config --libs Qt6Widgets Qt6Network) \
+      -L${kdePackages.kcolorscheme}/lib -lKF6ColorScheme \
+      -L${kdePackages.kconfig}/lib -lKF6ConfigCore -lKF6ConfigGui
     runHook postBuild
   '';
 

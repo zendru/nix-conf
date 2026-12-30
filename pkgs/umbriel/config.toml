@@ -10,14 +10,14 @@ files = ["~/.config/umbriel/colors.toml"]
 [general]
 autostart = [
   "/run/current-system/sw/libexec/pam_kwallet_init",
-  "wildos-theme --ensure",
+  "wildos-theme --ensure; wildos-icon-picker restore",
   "wildos-swaync",
   "wildos-wallpaper",
   "wildos-waybar",
   "kdeconnect-indicator",
   "wildos-idle",
+  "wl-clip-persist --clipboard regular --selection-size-limit 33554432 --ignore-event-on-error",
   "wl-paste --watch cliphist store",
-  "wildos-icon-picker restore",
   "/run/current-system/sw/libexec/polkit-kde-authentication-agent-1",
 ]
 mod_key = "Super"
@@ -26,7 +26,7 @@ xwayland_xsettings = true
 show_cheatsheet = false
 focus_on_activate = false
 attach_modal_dialogs = true
-xwayland_primary_output = "HDMI-A-2"
+xwayland_primary_output = "HDMI-A-1"
 
 [environment]
 GTK_THEME = "wildos-glass-dark"
@@ -44,6 +44,11 @@ _JAVA_AWT_WM_NONREPARENTING = "1"
 # Janelas flutuantes (Mod+T) já redimensionam pelas bordas/cantos sem modificador.
 tiled_edge_resize = true
 client_window_drag = true
+
+[input.focus]
+# O mouse muda o foco ao entrar, sem levantar janelas sobrepostas.
+follows_mouse = "sloppy"
+hover_raises = false
 
 [input.keyboard]
 layout = "br"
@@ -66,7 +71,7 @@ prefer_no_csd = true
 border_width = 2
 outer_border_width = 0
 corner_radius = 12
-drag_opacity = 0.75
+drag_opacity = 1.0
 opaque_fullscreen = true
 
 [appearance.blur]
@@ -81,21 +86,13 @@ contrast = 0.9
 saturation = 1.1
 
 [appearance.shadow]
-enabled = true
+enabled = false
 softness = 10
 offset_x = 2
 offset_y = 2
 
+# Só a RX 7600 no sistema: o único monitor é HDMI-A-1 (1920x1080@75).
 [output."HDMI-A-1"]
-mode = "1920x1080"
-position = [-1920, 0]
-scale = 1.0
-workspaces = "dynamic"
-min_workspaces = 5
-
-# Monitor principal na RX 7600 fica na origem para funcionar sozinho no boot;
-# o secundário na RX 5500 XT fica à esquerda.
-[output."HDMI-A-2"]
 mode = "1920x1080@75"
 position = [0, 0]
 scale = 1.0
@@ -132,6 +129,9 @@ min_workspaces = 5
 "Mod+Alt+E" = { action = "spawn wildos-emoji", repeat = false }
 "Mod+Alt+R" = { action = "spawn gravar-iniciar", repeat = false }
 "Mod+Alt+Shift+R" = { action = "spawn gravar-parar", repeat = false }
+# Mesmos atalhos configurados no KDE (kglobalshortcutsrc: GravarIniciar/Parar).
+"Mod+Shift+F9" = { action = "spawn gravar-iniciar", repeat = false }
+"Mod+Shift+F10" = { action = "spawn gravar-parar", repeat = false }
 
 "Print" = { action = "spawn wildos-screenshot region", repeat = false }
 "Shift+Print" = { action = "spawn wildos-screenshot full", repeat = false }
@@ -222,11 +222,41 @@ min_workspaces = 5
 
 # Regras de janela (Umbriel 1.1.0)
 [[window_rule]]
-match.app_id = "^(pavucontrol|org\\.pulseaudio\\.pavucontrol|nm-connection-editor|org\\.kde\\.kcalc|kcalc|io\\.missioncenter\\.MissionCenter|mission-center)$"
+match.is_focused = false
+match.is_fullscreen = false
+match.is_maximized = false
+opacity = 0.90
+blur = true
+
+# As regras mais específicas vêm por último. Alguns clientes não anunciam
+# o tipo de conteúdo Wayland (em especial jogos via XWayland).
+[[window_rule]]
+match.content_type = "game"
+opacity = 1.0
+blur = false
+
+[[window_rule]]
+match.content_type = "video"
+opacity = 1.0
+blur = false
+
+[[window_rule]]
+match.app_id = [
+  '^(gamescope|gamescope-wl|steam_app_.*|.*\.[eE][xX][eE])$',
+  '^(mpv|io\.mpv\.Mpv|vlc|org\.videolan\.VLC|org\.kde\.haruna|kodi|Kodi|smplayer)$',
+  '^(io\.github\.celluloid_player\.Celluloid|org\.gnome\.(Showtime|Totem))$',
+]
+opacity = 1.0
+blur = false
+
+[[window_rule]]
+match.app_id = "^(pavucontrol|org\\.pulseaudio\\.pavucontrol|nm-connection-editor|org\\.kde\\.kcalc|kcalc|io\\.missioncenter\\.MissionCenter|mission-center|nix-updater-tray)$"
 default_floating = true
 
 [[window_rule]]
 match.title = "^(Picture-in-Picture|Picture in picture)$"
+opacity = 1.0
+blur = false
 default_floating = true
 default_maximize = false
 default_pinned = true

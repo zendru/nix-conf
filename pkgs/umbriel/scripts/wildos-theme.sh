@@ -44,6 +44,22 @@ mix_hex() {
   printf '#%02x%02x%02x' "$r" "$g" "$bl"
 }
 
+contrast_fg() {
+  local hex="${1#\#}" r g b brightness
+  # pywal picks the accent from the wallpaper; the wallpaper background is
+  # not guaranteed to contrast with it. Choose a stable foreground for GTK
+  # selections/buttons instead of reusing that unrelated background color.
+  r=$((16#${hex:0:2}))
+  g=$((16#${hex:2:2}))
+  b=$((16#${hex:4:2}))
+  brightness=$((r * 299 + g * 587 + b * 114))
+  if [ "$brightness" -ge 150000 ]; then
+    printf '#17191f\n'
+  else
+    printf '#f7f5fa\n'
+  fi
+}
+
 if [ -z "$wallpaper" ]; then
   wallpaper="$(current_wallpaper)"
 fi
@@ -71,6 +87,20 @@ templates_sig="$(
 )"
 old_templates_sig="$(head -n 1 "$state_dir/theme.templates" 2>/dev/null || true)"
 
+# O hook do Plasma copia a camada Glass no login dele. No Umbriel,
+# atualiza a cópia importada pelo GTK mesmo com o wallpaper em cache.
+for version in 3 4; do
+  gtk_dir="$config_dir/gtk-$version.0"
+  glass="/run/current-system/sw/share/wildos-glass/gtk$version.css"
+  mkdir -p "$gtk_dir"
+  if ! cmp -s "$glass" "$gtk_dir/wildos-glass.css"; then
+    install -m644 "$glass" "$gtk_dir/wildos-glass.css"
+  fi
+  if [ ! -e "$gtk_dir/gtk.css" ]; then
+    printf "@import 'material-you.css';\n@import 'wildos-glass.css';\n" > "$gtk_dir/gtk.css"
+  fi
+done
+
 # No boot (--ensure), se o wallpaper não mudou, os templates são os mesmos
 # e os arquivos já existem, sai direto em vez de disparar dezenas de
 # chamadas ao kwriteconfig6.
@@ -80,9 +110,9 @@ if [ "$force" = 0 ] && [ "$stamp" = "$old_stamp" ] \
   && [ -r "$state_dir/rofi.rasi" ] && [ -r "$state_dir/swaync.css" ] \
   && [ -r "$config_dir/umbriel/colors.toml" ] \
   && [ -r "$config_dir/gtk-3.0/material-you.css" ] \
-  && [ -r "$config_dir/gtk-4.0/material-you.css" ] \
-  && [ -r "$HOME/.local/share/icons/WildOS-Breeze/.wildos-accent" ] \
-  && [ -r "$HOME/.local/share/icons/WildOS-Breeze/index.theme" ]; then
+  && [ -r "$config_dir/gtk-4.0/material-you.css" ]; then
+  wildos-icons "$(jq -r '.colors.color4' "$colors_file")"
+  wildos-icon-picker refresh
   exit 0
 fi
 
@@ -140,7 +170,7 @@ dim="$c8"
 bg_trans="$(rgba "$bg" 0.88)"
 bg_alt_trans="$(rgba "$bg_alt" 0.96)"
 module_bg="$(rgba "$bg_alt" 0.72)"
-accent_fg="$bg"
+accent_fg="$(contrast_fg "$accent")"
 accent_trans="$(rgba "$accent" 0.18)"
 accent_soft="$(rgba "$accent" 0.16)"
 accent_border="$(rgba "$accent" 0.35)"
@@ -156,6 +186,7 @@ render() {
   local template="$1" output="$2" content
   [ -r "$template" ] || return 0
   content="$(cat "$template")"
+  content="${content//@DOLPHIN_ICON@/${dolphin_icon:-$state_dir/dolphin.svg}}"
   content="${content//@BG_TRANS@/$bg_trans}"
   content="${content//@BG_ALT_TRANS@/$bg_alt_trans}"
   content="${content//@BG_HOVER@/$bg_alt}"
@@ -188,6 +219,9 @@ render() {
   chmod 644 "$output"
 }
 
+# Gera primeiro só o ícone da pasta da barra para a Waybar já carregar a
+# cor nova junto com o CSS, sem esperar a recolorização completa dos temas.
+dolphin_icon="$(wildos-icons --dolphin "$accent" 2>/dev/null || true)"
 render /etc/xdg/wildos/waybar-style.css.in "$state_dir/waybar.css"
 render /etc/xdg/wildos/rofi-wildos.rasi.in "$state_dir/rofi.rasi"
 render /etc/xdg/wildos/swaync.css.in "$state_dir/swaync.css"
@@ -282,78 +316,6 @@ EOF
 
 write_gtk_colors "3.0"
 write_gtk_colors "4.0"
-
-# Breeze recolorido com o accent do pywal. O KIconLoader do KDE já troca as
-# classes ColorScheme-* nos apps KDE, mas GTK/Electron leem o SVG direto;
-# esta variante sobrescreve os ícones com ColorScheme-Accent e herda o resto
-# do breeze-dark.
-write_breeze_icons() {
-  local src="/run/current-system/sw/share/icons/breeze-dark"
-  [ -d "$src" ] || return 0
-  local theme_dir="$HOME/.local/share/icons/WildOS-Breeze"
-  local stamp="$theme_dir/.wildos-accent"
-  if [ -r "$stamp" ] && [ "$(cat "$stamp" 2>/dev/null || true)" = "$accent" ] && [ -f "$theme_dir/index.theme" ]; then
-    return 0
-  fi
-
-  # Monta num diretório temporário e só troca no fim: se algo falhar, o tema
-  # antigo continua inteiro em vez de ficar pela metade.
-  local tmp_dir="$theme_dir.tmp.$$"
-  local list
-  list="$(mktemp)"
-  rm -rf "$tmp_dir"
-  if ! mkdir -p "$tmp_dir"; then
-    rm -f "$list"
-    return 0
-  fi
-  if ! sed -E \
-    -e 's/^Name=.*/Name=Wild OS Breeze/' \
-    -e '/^Name\[/d' \
-    -e 's/^Inherits=.*/Inherits=breeze-dark,hicolor/' \
-    "$src/index.theme" > "$tmp_dir/index.theme"; then
-    rm -rf "$tmp_dir"
-    rm -f "$list"
-    return 0
-  fi
-  if ! grep -q '^Inherits=' "$tmp_dir/index.theme"; then
-    sed -i '/^\[Icon Theme\]/a Inherits=breeze-dark,hicolor' "$tmp_dir/index.theme"
-  fi
-
-  # 5.323 SVGs contêm ColorScheme-Accent; rodar um sed/mkdir por arquivo em
-  # série levava ~18 s. Em paralelo (xargs -P) cai para ~4 s. Os caminhos da
-  # lista são relativos à pasta de ícones, então o xargs roda com cwd nela.
-  (
-    cd "$src" 2>/dev/null || exit 0
-    grep -RlZ --include='*.svg' 'ColorScheme-Accent' . 2>/dev/null || true
-  ) > "$list"
-
-  # shellcheck disable=SC2016
-  (
-    cd "$src" 2>/dev/null || exit 0
-    xargs -0 -r -P "$(nproc)" -n 80 bash -c '
-      theme_dir="$1"
-      accent="$2"
-      shift 2
-      for rel in "$@"; do
-        dest="$theme_dir/${rel#./}"
-        mkdir -p "$(dirname "$dest")" || continue
-        if sed "s/#3daee9/$accent/Ig" "$rel" > "$dest.tmp" 2>/dev/null; then
-          mv -f "$dest.tmp" "$dest" || rm -f "$dest.tmp"
-        else
-          rm -f "$dest.tmp"
-        fi
-      done
-    ' bash "$tmp_dir" "$accent" < "$list" || true
-  )
-  rm -f "$list"
-
-  printf '%s\n' "$accent" > "$tmp_dir/.wildos-accent"
-  chmod 644 "$tmp_dir/.wildos-accent" "$tmp_dir/index.theme" 2>/dev/null || true
-  rm -rf "$theme_dir"
-  mv "$tmp_dir" "$theme_dir"
-}
-
-write_breeze_icons
 
 # Kitty: o kitty.conf do usuário inclui material-you.conf.
 kitty_conf="$config_dir/kitty/material-you.conf"
@@ -678,17 +640,12 @@ badge = "${accent}FF"
 EOF
 chmod 644 "$umbriel_dir/colors.toml"
 
-# No boot só gera os arquivos; evita corrida com o autostart (dois waybars).
-# Em troca de wallpaper (--force), aí sim recarrega barra e notificações.
+# A Waybar observa o CSS; SIGUSR2 recriaria a bandeja e perderia ícones.
 if [ "$force" = 1 ]; then
-  if pgrep -x '.waybar-wrapped' >/dev/null 2>&1; then
-    # SIGUSR2 recarrega o CSS sem matar o processo; reiniciar a Waybar
-    # derruba o StatusNotifierHost e ícones de bandeja (SNI) somem.
-    pkill -USR2 -x '.waybar-wrapped' 2>/dev/null || true
-  else
+  if ! pgrep -x '.waybar-wrapped' >/dev/null 2>&1; then
     (wildos-waybar >/dev/null 2>&1 &)
   fi
-  if pgrep -f 'swaync -c /etc/xdg/wildos/swaync-config.json' >/dev/null 2>&1; then
+  if systemctl --user is-active --quiet swaync.service; then
     swaync-client -rs >/dev/null 2>&1 || true
   fi
   # O backend GTK do portal carrega o CSS do tema uma vez no start; sem
@@ -697,4 +654,19 @@ if [ "$force" = 1 ]; then
   if systemctl --user is-active --quiet xdg-desktop-portal-gtk.service 2>/dev/null; then
     systemctl --user restart xdg-desktop-portal-gtk.service >/dev/null 2>&1 || true
   fi
+  # O agente Polkit KDE lê a paleta do kdeglobals só ao iniciar. Reinicie-o
+  # após trocar o wallpaper para o diálogo não ficar com as cores antigas.
+  polkit_agent='^/run/current-system/sw/libexec/polkit-kde-authentication-agent-1$'
+  if pgrep -f "$polkit_agent" >/dev/null 2>&1; then
+    pkill -f "$polkit_agent" || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      pgrep -f "$polkit_agent" >/dev/null 2>&1 || break
+      sleep 0.1
+    done
+    umbriel msg spawn /run/current-system/sw/libexec/polkit-kde-authentication-agent-1 >/dev/null 2>&1 || true
+  fi
 fi
+
+# As cores das janelas e dos painéis têm prioridade sobre os ícones.
+wildos-icons "$accent"
+wildos-icon-picker refresh

@@ -28,6 +28,22 @@
 - /winboat/**
 # Waydroid: imagem/dados Android com arquivos de root; não é backup do PC
 - /.local/share/waydroid/**
+- /.local/share/twintaillauncher/**
+- /.local/share/umu/**
+- /.local/share/com.epicgames.eglv2/**
+- /.local/share/bottles/**
+- /.local/share/goverlay/**
+- /.config/heroic/tools/**
+- /.vscode/extensions/**
+- /waydroid_script/venv/**
+
+# Muitos arquivos pequenos, fáceis de regenerar/reinstalar (temas, ícones,
+# ble.sh, caches de módulos do Fluxer e logs voláteis)
+- /ble.sh/**
+- /.themes/**
+- /.local/share/icons/**
+- /.config/fluxer/modules/**
+- /.copilot/logs/**
 
 # Steam: mantém userdata/compatdata/configs; ignora runtime e jogos baixados
 - /.local/share/Steam/appcache/**

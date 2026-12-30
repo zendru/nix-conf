@@ -4,6 +4,20 @@ let
   umbrielDir = ../../pkgs/umbriel;
   umbrielTemplates = umbrielDir + "/templates";
 
+  # No Umbriel 1.1.0, scheduledFullscreen() exclui explicitamente o modo
+  # Mod+Alt+F. Estenda apenas a opacidade, sem alterar o layout desse modo.
+  wildosUmbriel = pkgs.umbriel.overrideAttrs (old: {
+    postPatch = (old.postPatch or "") + ''
+      substituteInPlace src/view/view_animation.cpp \
+        --replace-fail 'scheduledFullscreen() && config().appearance.opaqueFullscreen' \
+          '(scheduledFullscreen() || windowedFullscreen()) && config().appearance.opaqueFullscreen'
+      substituteInPlace src/view/view_state.cpp \
+        --replace-fail 'm_windowedFullscreen = windowed;' \
+          'm_windowedFullscreen = windowed;
+          applyEffectiveOpacity();'
+    '';
+  });
+
   # Paleta padrão (antes do pywal gerar as cores do wallpaper) — combina
   # com o tema Wild OS Glass/Material You escuro.
   colorDefaults = {
@@ -35,6 +49,7 @@ let
     "@BORDER@" = "#343946";
     "@CARD_BG@" = "rgba(230, 225, 229, 0.07)";
     "@CARD_HOVER@" = "rgba(230, 225, 229, 0.12)";
+    "@DOLPHIN_ICON@" = "/home/Yuhw/.config/wildos/dolphin.svg";
   };
 
   renderTemplate =
@@ -61,6 +76,27 @@ let
   '';
 
   rofiWithCalc = pkgs.rofi.override { plugins = [ pkgs.rofi-calc ]; };
+  rofiGames = pkgs.writeScript "rofi-jogos" ''
+    #!${(pkgs.python3.withPackages (p: [ p.pygobject3 ]))}/bin/python3
+    import os
+    import sys
+    from gi.repository import Gio
+
+    if os.environ.get("ROFI_RETV", "0") == "0":
+        print("\0no-custom\x1ftrue")
+        for app in Gio.AppInfo.get_all():
+            if not isinstance(app, Gio.DesktopAppInfo) or not app.should_show():
+                continue
+            if "Game" not in (app.get_categories() or "").split(";"):
+                continue
+            icon = app.get_string("Icon") or ""
+            print(f"{app.get_display_name()}\0info\x1f{app.get_id()}\x1ficon\x1f{icon}")
+    elif os.environ.get("ROFI_RETV") == "1":
+        app = Gio.DesktopAppInfo.new(os.environ["ROFI_INFO"])
+        if app:
+            os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+            app.launch([], None)
+  '';
   tesseractPt = pkgs.tesseract.override {
     enableLanguages = [
       "eng"
@@ -75,16 +111,33 @@ let
     pkgs.swaynotificationcenter
   ];
 
-  wildosGpus = mkTool "wildos-gpus" [
-    pkgs.coreutils
-    pkgs.gawk
-    pkgs.jq
-  ];
+  panelPython = pkgs.python3.withPackages (p: [ p.pygobject3 p.pycairo p.psutil ]);
+  wildosPanel = pkgs.stdenvNoCC.mkDerivation {
+    name = "wildos-panel";
+    src = umbrielDir + "/panel";
+    nativeBuildInputs = [ pkgs.wrapGAppsHook3 pkgs.gobject-introspection ];
+    buildInputs = [ pkgs.gtk3 pkgs.gtk-layer-shell pkgs.networkmanager ];
+    installPhase = ''
+      mkdir -p "$out/bin" "$out/share/wildos"
+      cp *.py *.css "$out/share/wildos/"
+      cat > "$out/bin/wildos-panel" <<EOF
+      #!${pkgs.runtimeShell}
+      exec ${panelPython}/bin/python3 "$out/share/wildos/main.py" "\$@"
+      EOF
+      chmod +x "$out/bin/wildos-panel"
+    '';
+  };
 
   wildosMedia = mkTool "wildos-media" [
     pkgs.coreutils
     pkgs.jq
     pkgs.playerctl
+  ];
+
+  wildosOpencode = mkTool "wildos-opencode" [
+    pkgs.coreutils
+    pkgs.jq
+    pkgs.opencode
   ];
 
   wildosOsd = mkTool "wildos-osd" [
@@ -93,18 +146,6 @@ let
     pkgs.gawk
     pkgs.libnotify
     pkgs.wireplumber
-  ];
-
-  wildosCputemp = mkTool "wildos-cputemp" [
-    pkgs.coreutils
-    pkgs.jq
-  ];
-
-  wildosCpu = mkTool "wildos-cpu" [
-    pkgs.coreutils
-    pkgs.gnugrep
-    pkgs.gnused
-    pkgs.jq
   ];
 
   wildosPerf = mkTool "wildos-perf" [
@@ -116,28 +157,42 @@ let
     wildosRofi
   ];
 
-  wildosIconPicker = mkTool "wildos-icon-picker" [
-    pkgs.coreutils
-    pkgs.glib
-    pkgs.gnugrep
-    pkgs.gnused
-    pkgs.kdePackages.kconfig
-    pkgs.libnotify
-    wildosRofi
-  ];
+  wildosIconPicker = pkgs.writeShellApplication {
+    name = "wildos-icon-picker";
+    runtimeInputs = with pkgs; [
+      coreutils
+      dbus
+      glib
+      gnugrep
+      gnused
+      kdePackages.kconfig
+      libnotify
+      wildosIcons
+      wildosRofi
+    ];
+    runtimeEnv.GSETTINGS_SCHEMA_DIR =
+      "${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}/glib-2.0/schemas";
+    text = builtins.readFile (umbrielDir + "/scripts/wildos-icon-picker.sh");
+  };
 
   wildosPowerMenu = mkTool "wildos-power-menu" [
     pkgs.coreutils
     wildosRofi
     wildosLock
     pkgs.systemd
-    pkgs.umbriel
+    wildosUmbriel
   ];
 
   wildosClipboard = mkTool "wildos-clipboard" [
     pkgs.cliphist
     pkgs.coreutils
     wildosRofi
+    pkgs.wl-clipboard
+  ];
+
+  wildosClipboardStatus = mkTool "wildos-clipboard-status" [
+    pkgs.coreutils
+    pkgs.jq
     pkgs.wl-clipboard
   ];
 
@@ -216,10 +271,16 @@ let
     wildosSwaync
   ];
 
+  wildosIcons = pkgs.writeShellScriptBin "wildos-icons" ''
+    exec ${pkgs.python3}/bin/python3 ${umbrielDir + "/scripts/wildos-icons.py"} "$@"
+  '';
+
   wildosTheme = mkTool "wildos-theme" [
     pkgs.bash
     pkgs.coreutils
-    pkgs.findutils
+    pkgs.diffutils
+    wildosIcons
+    wildosIconPicker
     pkgs.gnugrep
     pkgs.gnused
     pkgs.jq
@@ -228,6 +289,7 @@ let
     pkgs.pywal
     pkgs.swaynotificationcenter
     pkgs.systemd
+    wildosUmbriel
     wildosWaybar
   ];
 
@@ -256,7 +318,7 @@ let
 
   wildosIdle = mkTool "wildos-idle" [
     pkgs.swayidle
-    pkgs.umbriel
+    wildosUmbriel
     wildosDetach
     wildosLock
   ];
@@ -304,8 +366,9 @@ let
   };
 in
 {
-  # Umbriel como sessão extra no SDDM; Plasma continua sendo o padrão.
+  # Mantém as duas sessões disponíveis no SDDM.
   programs.umbriel.enable = true;
+  programs.umbriel.package = wildosUmbriel;
 
   # O portal padrão do Umbriel não implementa Secret; sem isso o Chrome/
   # Electron (os_crypt via portal Secret) e apps via libsecret não achariam
@@ -322,14 +385,36 @@ in
     "org.freedesktop.impl.portal.Secret" = [ "kwallet" ];
   };
 
-  # Garante que o compositor use a RX 7600 como GPU primária (mesma ordem
-  # dos symlinks do KWin/Sway) e o cursor do tema escuro.
+  # Só existe a RX 7600: deixa o wlroots/umbrielfx detectarem a GPU sozinhos,
+  # sem forçar WLR_DRM_DEVICES/WLR_RENDER_DRM_DEVICE (os caminhos by-path
+  # mudam quando a topologia PCI muda).
   systemd.user.services.umbriel.environment = {
-    WLR_DRM_DEVICES = "/dev/dri/rx7600:/dev/dri/rx5500";
     XCURSOR_THEME = "breeze_cursors";
     XCURSOR_SIZE = "24";
     QT_QPA_PLATFORMTHEME = "kde";
   };
+
+  # O kded é ativado via D-Bus pelo gerenciador de usuário. Limita seus
+  # padrões à sessão Umbriel, preservando os arquivos do usuário e do Plasma.
+  systemd.user.services.umbriel.preStart = ''
+    dirs="''${XDG_CONFIG_DIRS:-/etc/xdg}"
+    ${pkgs.systemd}/bin/systemctl --user set-environment \
+      "XDG_CONFIG_DIRS=/etc/xdg/wildos/umbriel-kde:''${dirs#/etc/xdg/wildos/umbriel-kde:}"
+  '';
+  systemd.user.services.umbriel.postStop = ''
+    dirs="''${XDG_CONFIG_DIRS:-/etc/xdg}"
+    ${pkgs.systemd}/bin/systemctl --user set-environment \
+      "XDG_CONFIG_DIRS=''${dirs#/etc/xdg/wildos/umbriel-kde:}"
+  '';
+  environment.etc."xdg/wildos/umbriel-kde/kded5rc".text = lib.concatMapStrings (
+    module: "[Module-${module}]\nautoload=false\n"
+  ) [
+    "gtkconfig"
+    "plasma_accentcolor_service"
+    "lookandfeelautoswitcher"
+    "plasma_session_shortcuts"
+    "audioshortcutsservice"
+  ];
 
   # Sobrescreve o swaync.service do pacote (que chama `swaync` sem argumentos e
   # carregava o config/tema padrão quando ativado via D-Bus pela Waybar).
@@ -375,7 +460,9 @@ in
     "xdg/umbriel/config.toml".source = umbrielDir + "/config.toml";
     "xdg/waybar/config".source = umbrielDir + "/waybar-config.json";
     "xdg/waybar/style.css".text = renderTemplate (umbrielTemplates + "/waybar-style.css");
-    "xdg/rofi/config.rasi".source = umbrielDir + "/rofi-config.rasi";
+    "xdg/rofi/config.rasi".text = builtins.replaceStrings [ "@JOGOS@" ] [ "${rofiGames}" ] (
+      builtins.readFile (umbrielDir + "/rofi-config.rasi")
+    );
     "xdg/rofi/wildos.rasi".text = renderTemplate (umbrielTemplates + "/rofi-wildos.rasi");
     "xdg/wildos/swaync-config.json".source = umbrielDir + "/swaync-config.json";
     "xdg/wildos/swaync.css".text = renderTemplate (umbrielTemplates + "/swaync.css");
@@ -411,6 +498,7 @@ in
     pavucontrol
     nwg-look
     wl-clipboard
+    wl-clip-persist
     cliphist
     grim
     slurp
@@ -424,21 +512,22 @@ in
     nerd-fonts.jetbrains-mono
     papirus-icon-theme
     colloid-icon-theme
+    adwaita-icon-theme
     qogir-icon-theme
     jamesdspTrayIcon
 
     # Scripts próprios (nomes históricos "wildos-*", agora usados no Umbriel)
     wildosRofi
     wildosSwaync
-    wildosGpus
+    wildosPanel
     wildosMedia
+    wildosOpencode
     wildosOsd
-    wildosCpu
-    wildosCputemp
     wildosPerf
     wildosIconPicker
     wildosPowerMenu
     wildosClipboard
+    wildosClipboardStatus
     wildosScreenshot
     wildosDetach
     wildosBluetooth

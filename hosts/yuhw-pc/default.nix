@@ -10,13 +10,11 @@
   imports = [
     ./hardware-configuration.nix
     ../../modules/boot/eac.nix
-    ../../modules/boot/vfio.nix
     ../../modules/desktop/kde.nix
     ../../modules/desktop/umbriel.nix
     ../../modules/gaming
     ../../modules/apps/nix-updater.nix
     ../../modules/apps/nix-package-browser.nix
-    ../../modules/apps/gpu-launcher.nix
     ../../modules/apps/google-drive.nix
     inputs.nix-cachyos-eac.nixosModules.default
   ];
@@ -170,6 +168,18 @@
     };
     # OpenCode web/API acessível pelo celular e outros dispositivos
     firewall.allowedTCPPorts = [ 4096 ];
+  };
+
+  # Servidor SSH (login com a senha do usuário; root bloqueado).
+  # Para usar só chave depois: adicione a chave em ~/.ssh/authorized_keys
+  # e mude PasswordAuthentication para false.
+  services.openssh = {
+    enable = true;
+    openFirewall = true;
+    settings = {
+      PasswordAuthentication = true;
+      PermitRootLogin = "no";
+    };
   };
 
   services.resolved = {
@@ -328,7 +338,6 @@
     qbittorrent
     localsend
     keepassxc
-    gemini-cli
     antigravity-cli
     (pkgs.writeShellApplication {
       name = "antigravity-web-open";

@@ -47,9 +47,9 @@ const QVector<GpuSpec> &gpuSpecs()
         {
             QStringLiteral("rx7600"),
             QStringLiteral("RX 7600"),
-            QStringLiteral("pci-0000_0a_00_0"),
+            QStringLiteral("pci-0000_08_00_0"),
             QStringLiteral("1002:7480!"),
-            QStringLiteral("0000:0a:00.0"),
+            QStringLiteral("0000:08:00.0"),
         },
     };
     return specs;

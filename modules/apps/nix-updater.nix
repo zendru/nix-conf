@@ -11,8 +11,9 @@ in
     wantedBy = [ "graphical-session.target" ];
     partOf = [ "graphical-session.target" ];
     after = [ "graphical-session.target" ];
+    path = [ "/run/current-system/sw" ];
     serviceConfig = {
-      ExecStart = "${nixUpdaterTray}/bin/nix-updater-tray";
+      ExecStart = "${nixUpdaterTray}/bin/nix-updater-tray --tray";
       Restart = "on-failure";
       RestartSec = 3;
     };

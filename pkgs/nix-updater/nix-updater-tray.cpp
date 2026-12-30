@@ -2,10 +2,21 @@
 #include <QApplication>
 #include <QDateTime>
 #include <QDialog>
-#include <QDialogButtonBox>
+#include <QClipboard>
+#include <QHBoxLayout>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QMessageBox>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QTabWidget>
+#include <QWindow>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QFontDatabase>
 #include <QIcon>
 #include <QLabel>
@@ -20,6 +31,9 @@
 #include <QTextStream>
 #include <QTimer>
 #include <QVBoxLayout>
+
+#include <KColorScheme>
+#include <KSharedConfig>
 
 #ifndef NIX_CONF_DIR
 #define NIX_CONF_DIR "/home/Yuhw/nix-conf"
@@ -100,19 +114,28 @@ public:
         statusAction = menu->addAction(QStringLiteral("Verificando atualizações..."));
         statusAction->setEnabled(false);
         menu->addSeparator();
-        updateAction = menu->addAction(QStringLiteral("Atualizar sistema agora"));
-        checkAction = menu->addAction(QStringLiteral("Verificar atualizações"));
-        logAction = menu->addAction(QStringLiteral("Ver último log"));
+        menu->addAction("Abrir atualizador", this, &UpdaterTray::openWindow);
+        checkAction = menu->addAction("Verificar atualizações", this, &UpdaterTray::checkForUpdates);
         menu->addSeparator();
-        quitAction = menu->addAction(QStringLiteral("Sair"));
-
-        connect(updateAction, &QAction::triggered, this, &UpdaterTray::startUpdate);
-        connect(checkAction, &QAction::triggered, this, &UpdaterTray::checkForUpdates);
-        connect(logAction, &QAction::triggered, this, &UpdaterTray::showLog);
-        connect(quitAction, &QAction::triggered, qApp, &QApplication::quit);
-
+        quitAction = menu->addAction("Sair", qApp, &QApplication::quit);
+        connect(tray, &QSystemTrayIcon::activated, this, [this](auto reason) {
+            if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick)
+                openWindow();
+        });
+        buildWindow();
         tray->setContextMenu(menu);
         tray->show();
+
+        const QString configDir = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+        paletteWatcher = new QFileSystemWatcher(this);
+        paletteReload = new QTimer(this);
+        paletteReload->setSingleShot(true);
+        paletteReload->setInterval(180);
+        connect(paletteReload, &QTimer::timeout, this, &UpdaterTray::reloadPalette);
+        connect(paletteWatcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &) {
+            paletteReload->start();
+        });
+        if (QDir(configDir).exists()) paletteWatcher->addPath(configDir);
 
         timer = new QTimer(this);
         timer->setInterval(6 * 60 * 60 * 1000);
@@ -123,12 +146,27 @@ public:
         progressTick->setInterval(1000);
         connect(progressTick, &QTimer::timeout, this, &UpdaterTray::tickUpdateStatus);
 
-        QTimer::singleShot(2500, this, &UpdaterTray::checkForUpdates);
+        QTimer::singleShot(1000, this, &UpdaterTray::checkForUpdates);
     }
 
     ~UpdaterTray() override
     {
+        if (checkProc) {
+            checkProc->disconnect(this);
+            checkProc->kill();
+            checkProc->waitForFinished();
+        }
+        delete checkDir;
         delete menu;
+    }
+
+    void openWindow()
+    {
+        dialog.showNormal();
+        dialog.raise();
+        dialog.activateWindow();
+        if (dialog.windowHandle()) dialog.windowHandle()->requestActivate();
+        refreshLogView();
     }
 
 private:
@@ -155,14 +193,18 @@ private:
     {
         busy = state;
         const bool idle = state == Busy::Idle;
-        updateAction->setEnabled(idle);
+        apply->setEnabled(idle);
+        check->setEnabled(idle);
         checkAction->setEnabled(idle);
-        logAction->setEnabled(true);
+        rebuild->setEnabled(idle);
+        quitAction->setEnabled(state != Busy::Updating);
+        progress->setVisible(!idle);
     }
 
     void setStatus(const QString &text, const QString &toolTip)
     {
         statusAction->setText(text);
+        headline->setText(text);
         tray->setToolTip(toolTip);
     }
 
@@ -200,38 +242,38 @@ private:
                                     .arg(seconds, 2, 10, QLatin1Char('0'));
         const QString text = QStringLiteral("%1 (%2)").arg(updateStage, elapsed);
         statusAction->setText(text);
+        headline->setText(text);
         tray->setToolTip(QStringLiteral("Atualizador do sistema — %1").arg(text));
-        if (logStatusLabel) {
-            logStatusLabel->setText(QStringLiteral("Atualizando: %1 (%2)").arg(updateStage, elapsed));
-        }
     }
 
     void refreshLogView()
     {
-        if (!logView) {
+        if (!dialog.isVisible()) {
             return;
         }
         QFile file(logPath);
         QString text;
         if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            QByteArray data = file.readAll();
-            const int maxBytes = 500 * 1024;
-            if (data.size() > maxBytes) {
-                data = data.right(maxBytes);
-            }
+            file.seek(qMax<qint64>(0, file.size() - 512 * 1024));
+            const auto data = file.readAll();
             text = QString::fromUtf8(data);
         } else {
             text = QStringLiteral("Nenhum log ainda.");
         }
         if (logView->toPlainText() != text) {
+            auto *bar = logView->verticalScrollBar();
+            const int position = bar->value();
+            const bool follow = position >= bar->maximum() - 2;
             logView->setPlainText(text);
-            logView->verticalScrollBar()->setValue(logView->verticalScrollBar()->maximum());
+            bar->setValue(follow ? bar->maximum() : position);
         }
     }
 
     void finishCheck(bool ok, bool changed)
     {
         if (checkProc) {
+            const auto output = QString::fromUtf8(checkProc->readAllStandardOutput()).trimmed();
+            if (!output.isEmpty()) report->appendPlainText(output);
             checkProc->deleteLater();
             checkProc = nullptr;
         }
@@ -241,33 +283,55 @@ private:
         }
 
         setBusy(Busy::Idle);
-
+        checked->setText("Última verificação: " + QDateTime::currentDateTime().toString("dd/MM/yyyy · HH:mm"));
         if (!ok) {
-            updateAvailable = false;
-            tray->setIcon(iconIdle);
+            report->appendPlainText("Falha na consulta. Confira a rede e os arquivos flake.nix e flake.lock.");
             setStatus(QStringLiteral("Falha ao verificar atualizações"),
                       QStringLiteral("Atualizador do sistema — falha ao verificar"));
             return;
         }
 
-        updateAvailable = changed;
+        if (!changed) report->appendPlainText("Nenhuma nova revisão disponível.\nUse Rebuild para aplicar alterações locais.");
         if (changed) {
             tray->setIcon(iconUpdate);
             setStatus(QStringLiteral("Atualizações disponíveis"),
-                      QStringLiteral("Atualizações do sistema disponíveis — botão direito para atualizar"));
+                      QStringLiteral("Atualizações disponíveis — clique para abrir"));
             if (!notifiedUpdate && tray->isVisible()) {
                 notify(QStringLiteral("Atualizações disponíveis"),
-                       QStringLiteral("Há atualizações no flake. Botão direito no ícone da bandeja para atualizar."),
+                       QStringLiteral("Clique no ícone da bandeja para revisar as alterações."),
                        QStringLiteral("nix-updater-tray-update.svg"),
                        6000);
                 notifiedUpdate = true;
             }
         } else {
             tray->setIcon(iconIdle);
-            setStatus(QStringLiteral("Sistema atualizado"),
-                      QStringLiteral("Atualizador do sistema — tudo atualizado"));
+            setStatus(QStringLiteral("Flake atualizado"),
+                      QStringLiteral("Nenhum input novo — clique para abrir"));
             notifiedUpdate = false;
         }
+    }
+
+    void listInputs(const QJsonDocument &before, const QJsonDocument &after)
+    {
+        const auto nodes = before.object().value("nodes").toObject();
+        const auto updated = after.object().value("nodes").toObject();
+        auto revision = [](const QJsonObject &node) {
+            const auto locked = node.value("locked").toObject();
+            return locked.value("rev").toString(locked.value("narHash").toString()).left(12);
+        };
+        const auto root = before.object().value("root").toString("root");
+        const auto inputs = nodes.value(root).toObject().value("inputs").toObject();
+        QStringList lines;
+        for (auto it = inputs.begin(); it != inputs.end(); ++it) {
+            if (!it.value().isString()) continue;
+            const auto id = it.value().toString();
+            const auto oldRev = revision(nodes.value(id).toObject());
+            const auto newRev = revision(updated.value(id).toObject());
+            QString line = it.key().leftJustified(23) + oldRev;
+            if (!newRev.isEmpty() && oldRev != newRev) line += "  →  " + newRev;
+            lines << line;
+        }
+        report->setPlainText("Dependências do flake  ·  revisão local e alterações\n\n" + lines.join('\n') + "\n");
     }
 
     void checkForUpdates()
@@ -278,7 +342,8 @@ private:
 
         setBusy(Busy::Checking);
         tray->setToolTip(QStringLiteral("Atualizador do sistema — verificando..."));
-        statusAction->setText(QStringLiteral("Verificando atualizações..."));
+        setStatus("Verificando atualizações…", "Verificando atualizações…");
+        report->setPlainText("Consultando as dependências em uma cópia temporária…");
 
         checkDir = new QTemporaryDir();
         if (!checkDir->isValid()) {
@@ -306,7 +371,14 @@ private:
                     if (ok && checkDir) {
                         const QByteArray current = readFileBytes(repoDir + QStringLiteral("/flake.lock"));
                         const QByteArray updated = readFileBytes(checkDir->path() + QStringLiteral("/flake.lock"));
-                        changed = !current.isEmpty() && current != updated;
+                        const auto before = QJsonDocument::fromJson(current);
+                        const auto after = QJsonDocument::fromJson(updated);
+                        if (!before.isObject() || !after.isObject()) {
+                            finishCheck(false, false);
+                            return;
+                        }
+                        changed = before != after;
+                        listInputs(before, after);
                     }
                     finishCheck(ok, changed);
                 });
@@ -317,6 +389,12 @@ private:
                         finishCheck(false, false);
                     }
                 });
+        QTimer::singleShot(180000, checkProc, [this]() {
+            if (checkProc && checkProc->state() != QProcess::NotRunning) {
+                report->appendPlainText("A consulta excedeu 3 minutos.");
+                checkProc->kill();
+            }
+        });
         checkProc->start(kNixBin,
                          {QStringLiteral("flake"), QStringLiteral("update"),
                           QStringLiteral("--flake"),
@@ -373,30 +451,41 @@ private:
         proc->start(program, args);
     }
 
-    void startUpdate()
+    void startUpdate(bool updateInputs)
     {
         if (busy != Busy::Idle) {
             return;
         }
 
+        QMessageBox confirm(QMessageBox::Question, "Confirmar alteração",
+            updateInputs ? "Atualizar o flake.lock e aplicar o sistema, incluindo as alterações locais?"
+                         : "Aplicar a configuração local sem atualizar os inputs do flake?",
+            QMessageBox::Yes | QMessageBox::Cancel, &dialog);
+        confirm.setInformativeText(repoDir + "#yuhw-pc\nO sistema pedirá sua autorização para o switch.");
+        confirm.setDefaultButton(QMessageBox::Cancel);
+        if (confirm.exec() != QMessageBox::Yes || busy != Busy::Idle) return;
+        if (updateInputs) {
+            const QString backup = stateDir + "/flake.lock." + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss");
+            if (!QFile::copy(repoDir + "/flake.lock", backup)) {
+                QMessageBox::warning(&dialog, "Atualização cancelada", "Não foi possível salvar o backup do flake.lock.");
+                return;
+            }
+        }
         QFile::remove(logPath);
         appendLog(QStringLiteral("Atualização iniciada em %1")
                       .arg(QDateTime::currentDateTime().toString(Qt::ISODate)));
         setBusy(Busy::Updating);
         tray->setIcon(iconUpdate);
-        updateAction->setText(QStringLiteral("Atualizando..."));
-        logAction->setText(QStringLiteral("Ver progresso / log"));
-        updateStage = QStringLiteral("Atualizando flake.lock...");
+        updateStage = updateInputs ? "Atualizando flake.lock…" : "Preparando rebuild…";
         updateStart = QDateTime::currentDateTime();
-        logStatusText = QStringLiteral("Atualização em andamento...");
         progressTick->start();
         tickUpdateStatus();
-        notify(QStringLiteral("Atualização iniciada"),
-               QStringLiteral("Acompanhe o progresso na janela de log ou no menu da bandeja."),
-               QStringLiteral("nix-updater-tray-update.svg"),
-               5000);
-        showLog();
-
+        tabs->setCurrentIndex(1);
+        refreshLogView();
+        if (!updateInputs) {
+            runRebuild();
+            return;
+        }
         runLogged(kNixBin,
                   {QStringLiteral("flake"), QStringLiteral("update"),
                    QStringLiteral("--flake"), repoDir},
@@ -407,145 +496,132 @@ private:
                           finishUpdate(false);
                           return;
                       }
-                      updateStage = QStringLiteral("Compilando/ativando sistema...");
-                      tickUpdateStatus();
-                      appendLog(QStringLiteral("Executando rebuild via pkexec (senha do polkit)..."));
-                      // pkexec limpa o PATH; sem /run/current-system/sw/bin o
-                      // nixos-rebuild (via root) não encontra o git.
-                      const QString pkexecPath =
-                          QStringLiteral("/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:/usr/bin:/bin");
-                      runLogged(kPkexecBin,
-                                {QStringLiteral("/run/current-system/sw/bin/env"),
-                                 QStringLiteral("PATH=") + pkexecPath,
-                                 QStringLiteral("GIT_CONFIG_COUNT=1"),
-                                 QStringLiteral("GIT_CONFIG_KEY_0=safe.directory"),
-                                 QStringLiteral("GIT_CONFIG_VALUE_0=*"),
-                                 kNixosRebuild, QStringLiteral("switch"),
-                                 QStringLiteral("--flake"), repoDir + QStringLiteral("#yuhw-pc")},
-                                QDir::homePath(),
-                                QStringLiteral("nixos-rebuild switch..."),
-                                [this](bool rebuildOk) { finishUpdate(rebuildOk); });
+                      runRebuild();
                   });
+    }
+
+    void runRebuild()
+    {
+        updateStage = "Autorização, compilação e ativação…";
+        tickUpdateStatus();
+        runLogged(kPkexecBin,
+                  {"/run/current-system/sw/bin/env", "PATH=/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:/usr/bin:/bin",
+                   "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory",
+                   "GIT_CONFIG_VALUE_0=" + QFileInfo(repoDir).canonicalFilePath(),
+                   kNixosRebuild, "switch", "--flake", repoDir + "#yuhw-pc"},
+                  QDir::homePath(), "Aguardando autorização para aplicar o sistema…",
+                  [this](bool ok) { finishUpdate(ok); });
     }
 
     void finishUpdate(bool ok)
     {
-        if (updateAction) {
-            updateAction->setText(QStringLiteral("Atualizar sistema agora"));
-        }
-        if (logAction) {
-            logAction->setText(QStringLiteral("Ver último log"));
-        }
         progressTick->stop();
         updateStage.clear();
         setBusy(Busy::Idle);
 
         if (ok) {
-            updateAvailable = false;
             notifiedUpdate = false;
             tray->setIcon(iconIdle);
-            logStatusText = QStringLiteral("Atualização concluída com sucesso.");
             setStatus(QStringLiteral("Sistema atualizado"),
-                      QStringLiteral("Sistema atualizado — reinicie/logout se o KWin/Plasma mudou"));
+                      QStringLiteral("Configuração aplicada com sucesso"));
             notify(QStringLiteral("Sistema atualizado"),
-                   QStringLiteral("Rebuild concluído com sucesso. Reinicie ou faça logout se o KWin/Plasma mudou."),
+                   QStringLiteral("Configuração aplicada com sucesso."),
                    QStringLiteral("nix-updater-tray.svg"),
                    8000);
         } else {
             tray->setIcon(iconUpdate);
-            logStatusText = QStringLiteral("Falha na atualização — veja o log abaixo.");
             setStatus(QStringLiteral("Falha na atualização"),
                       QStringLiteral("Falha na atualização — veja o log"));
             notify(QStringLiteral("Falha na atualização"),
-                   QStringLiteral("O update/rebuild falhou. Botão direito no ícone > 'Ver último log'."),
+                   QStringLiteral("A operação falhou ou foi cancelada. Abra o atualizador para ver o log."),
                    QStringLiteral("nix-updater-tray-update.svg"),
                    8000);
         }
-        if (logStatusLabel) {
-            logStatusLabel->setText(logStatusText);
-        }
         refreshLogView();
+        if (ok) QTimer::singleShot(3000, this, &UpdaterTray::checkForUpdates);
     }
 
-    void showLog()
+    void buildWindow()
     {
-        if (logDialog) {
-            logDialog->show();
-            logDialog->raise();
-            logDialog->activateWindow();
-            refreshLogView();
-            if (busy == Busy::Updating) {
-                tickUpdateStatus();
-            } else {
-                logStatusLabel->setText(logStatusText);
-            }
-            return;
+        dialog.setWindowTitle("Atualizador do sistema");
+        dialog.setWindowIcon(iconIdle);
+        dialog.resize(810, 540);
+        dialog.setStyleSheet(R"(
+            QLabel#headline { font-size: 22px; font-weight: 600; }
+            QPushButton { border-radius: 16px; padding: 9px 16px; background: palette(alternate-base); border: 1px solid palette(mid); }
+            QPushButton:hover, QPushButton#primary:enabled { background: palette(highlight); color: palette(highlighted-text); }
+            QPlainTextEdit { background: palette(base); border: 1px solid palette(mid); padding: 12px; border-radius: 12px; }
+            QTabWidget::pane { border: 0; }
+            QProgressBar { max-height: 5px; border: none; }
+        )");
+        auto *layout = new QVBoxLayout(&dialog);
+        layout->setContentsMargins(24, 22, 24, 22);
+        layout->setSpacing(12);
+        headline = new QLabel("Atualizador do sistema");
+        headline->setObjectName("headline");
+        layout->addWidget(headline);
+        layout->addWidget(new QLabel("NixOS  ·  yuhw-pc  ·  " + repoDir));
+        checked = new QLabel("Aguardando a primeira verificação…");
+        layout->addWidget(checked);
+        progress = new QProgressBar;
+        progress->setRange(0, 0);
+        progress->hide();
+        layout->addWidget(progress);
+        tabs = new QTabWidget;
+        report = new QPlainTextEdit;
+        logView = new QPlainTextEdit;
+        for (auto *view : {report, logView}) {
+            view->setReadOnly(true);
+            view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
         }
-
-        logDialog = new QDialog();
-        logDialog->setAttribute(Qt::WA_DeleteOnClose, false);
-        logDialog->setWindowTitle(QStringLiteral("Atualizador do sistema — progresso / log"));
-        logDialog->resize(860, 560);
-        logDialog->setStyleSheet(QStringLiteral(R"(
-            QDialog { background-color: #141c21; color: #e6edf3; }
-            QLabel { color: #cfdae2; }
-            QPlainTextEdit {
-                background-color: #0b1217;
-                color: #e6edf3;
-                border: 1px solid #2b3c47;
-                border-radius: 6px;
-                padding: 8px;
-                selection-background-color: #2c536d;
-            }
-            QPushButton {
-                background-color: #22343f;
-                color: #e6edf3;
-                border: 1px solid #3a4d59;
-                border-radius: 8px;
-                padding: 6px 14px;
-            }
-        )"));
-
-        auto *layout = new QVBoxLayout(logDialog);
-        logStatusLabel = new QLabel(logStatusText.isEmpty()
-                                        ? QStringLiteral("Nenhuma atualização em andamento.")
-                                        : logStatusText,
-                                    logDialog);
-        layout->addWidget(logStatusLabel);
-
-        logView = new QPlainTextEdit(logDialog);
-        logView->setReadOnly(true);
-        logView->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-        layout->addWidget(logView, 1);
-
-        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, logDialog);
-        connect(buttons, &QDialogButtonBox::rejected, logDialog, &QDialog::reject);
-        layout->addWidget(buttons);
-
-        logRefreshTimer = new QTimer(logDialog);
-        logRefreshTimer->setInterval(500);
-        connect(logRefreshTimer, &QTimer::timeout, this, &UpdaterTray::refreshLogView);
-        logRefreshTimer->start();
-
-        connect(logDialog, &QDialog::finished, this, [this]() {
-            if (logDialog) {
-                logDialog->deleteLater();
-            }
-            logDialog = nullptr;
-            logView = nullptr;
-            logStatusLabel = nullptr;
-            logRefreshTimer = nullptr;
+        tabs->addTab(report, "Verificação");
+        tabs->addTab(logView, "Progresso e log");
+        layout->addWidget(tabs, 1);
+        auto *row = new QHBoxLayout;
+        auto *copy = new QPushButton("Copiar texto");
+        connect(copy, &QPushButton::clicked, this, [this]() {
+            QApplication::clipboard()->setText((tabs->currentIndex() ? logView : report)->toPlainText());
         });
+        row->addWidget(copy);
+        row->addStretch();
+        check = new QPushButton("Verificar");
+        rebuild = new QPushButton("Rebuild");
+        rebuild->setToolTip("Aplicar a configuração atual sem atualizar o flake.lock");
+        apply = new QPushButton("Atualizar e aplicar");
+        apply->setObjectName("primary");
+        for (auto *b : {check, rebuild, apply}) row->addWidget(b);
+        connect(check, &QPushButton::clicked, this, [this]() {
+            tabs->setCurrentIndex(0);
+            checkForUpdates();
+        });
+        connect(rebuild, &QPushButton::clicked, this, [this]() { startUpdate(false); });
+        connect(apply, &QPushButton::clicked, this, [this]() { startUpdate(true); });
+        layout->addLayout(row);
+        layout->addWidget(new QLabel("Fechar a janela mantém o atualizador na bandeja."));
+        auto *refresh = new QTimer(this);
+        connect(refresh, &QTimer::timeout, this, [this]() {
+            if (busy == Busy::Updating) refreshLogView();
+        });
+        refresh->start(600);
+    }
 
-        logDialog->show();
-        logDialog->raise();
-        logDialog->activateWindow();
-        refreshLogView();
+    void reloadPalette()
+    {
+        auto config = KSharedConfig::openConfig(QStringLiteral("kdeglobals"));
+        config->reparseConfiguration();
+        QApplication::setPalette(KColorScheme::createApplicationPalette(config));
+        // O QSS deste app referencia palette(...); reaplicar força o Qt a
+        // reavaliar os seletores e os botões com o palette novo.
+        const QString css = dialog.styleSheet();
+        dialog.setStyleSheet(QString());
+        dialog.setStyleSheet(css);
     }
 
     QString repoDir;
     QString stateDir;
     QString logPath;
+    QFileSystemWatcher *paletteWatcher = nullptr;
+    QTimer *paletteReload = nullptr;
 
     QIcon iconIdle;
     QIcon iconUpdate;
@@ -553,18 +629,16 @@ private:
     QSystemTrayIcon *tray = nullptr;
     QMenu *menu = nullptr;
     QAction *statusAction = nullptr;
-    QAction *updateAction = nullptr;
     QAction *checkAction = nullptr;
-    QAction *logAction = nullptr;
     QAction *quitAction = nullptr;
     QTimer *timer = nullptr;
     QTimer *progressTick = nullptr;
-
-    QDialog *logDialog = nullptr;
-    QPlainTextEdit *logView = nullptr;
-    QLabel *logStatusLabel = nullptr;
-    QTimer *logRefreshTimer = nullptr;
-    QString logStatusText = QStringLiteral("Nenhuma atualização em andamento.");
+    QDialog dialog;
+    QLabel *headline, *checked;
+    QPushButton *check, *rebuild, *apply;
+    QProgressBar *progress;
+    QTabWidget *tabs;
+    QPlainTextEdit *report, *logView;
 
     QString updateStage;
     QDateTime updateStart;
@@ -572,7 +646,6 @@ private:
     QProcess *checkProc = nullptr;
     QTemporaryDir *checkDir = nullptr;
     Busy busy = Busy::Idle;
-    bool updateAvailable = false;
     bool notifiedUpdate = false;
 };
 
@@ -586,10 +659,30 @@ int main(int argc, char **argv)
     app.setDesktopFileName(QStringLiteral("nix-updater-tray"));
     app.setQuitOnLastWindowClosed(false);
 
-    if (!QSystemTrayIcon::isSystemTrayAvailable()) {
-        return 1;
+    const bool background = app.arguments().contains("--tray");
+    const QString name = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + "/nix-updater-tray";
+    QLocalServer server;
+    server.setSocketOptions(QLocalServer::AbstractNamespaceOption);
+    if (!server.listen(name)) {
+        QLocalSocket client;
+        client.setSocketOptions(QLocalSocket::AbstractNamespaceOption);
+        client.connectToServer(name);
+        if (!client.waitForConnected(1500)) return 1;
+        if (!background) {
+            client.write("open\n");
+            client.waitForBytesWritten(1500);
+        }
+        return 0;
     }
-
     UpdaterTray updater;
+    QObject::connect(&server, &QLocalServer::newConnection, &updater, [&]() {
+        while (auto *socket = server.nextPendingConnection()) {
+            QObject::connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
+            QObject::connect(socket, &QLocalSocket::readyRead, &updater, [socket, &updater]() {
+                if (socket->canReadLine() && socket->readLine() == "open\n") updater.openWindow();
+            });
+        }
+    });
+    if (!background) updater.openWindow();
     return app.exec();
 }

@@ -1,6 +1,6 @@
 * {
-    bg: @BG_TRANS@;
-    bg-alt: @BG_ALT_TRANS@;
+    bg: @BG@;
+    bg-alt: @BG_HOVER@;
     bg-hover: @BG_HOVER@;
     fg: @FG@;
     fg-dim: @FG_DIM@;
@@ -11,9 +11,9 @@
 
     /* Cores padrão dos estados do tema base do rofi (o estado normal usa
        normal-background; sem isso o rofi mantém o branco/creme padrão). */
-    background: @BG_TRANS@;
+    background: @BG@;
     foreground: @FG@;
-    background-color: @BG_TRANS@;
+    background-color: @BG@;
     text-color: @FG@;
     border-color: @BORDER@;
     normal-background: transparent;
@@ -107,8 +107,10 @@ element alternate.normal {
 }
 
 element selected {
-    background-color: @accent;
-    text-color: @accent-fg;
+    background-color: @bg-hover;
+    text-color: @fg;
+    border: 2px solid;
+    border-color: @accent;
 }
 
 element-text {
@@ -119,7 +121,7 @@ element-text {
 
 element-text selected {
     background-color: transparent;
-    text-color: @accent-fg;
+    text-color: @fg;
     font-weight: 600;
 }
 

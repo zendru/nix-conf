@@ -43,7 +43,11 @@ to_ghz() {
   printf '%d.%d' "$((khz / 1000000))" "$(((khz / 100000) % 10))"
 }
 
-text="󰻠 $model ${usage}%"
+short_model="$model"
+if [[ "$model" =~ ^Ryzen\ [3579]\ ([[:alnum:]]+) ]]; then
+  short_model="${BASH_REMATCH[1]}"
+fi
+text="󰻠 $short_model ${usage}%"
 tooltip="CPU: $model"$'\n'"Uso: ${usage}%"
 
 if [ "$freq_max" -gt 0 ]; then

@@ -16,10 +16,18 @@ window#waybar.hidden {
   opacity: 0.2;
 }
 
-tooltip {
-  background: @BG_ALT_TRANS@;
+tooltip.background {
+  background: @BG@;
   border: 1px solid @ACCENT_BORDER@;
   border-radius: 12px;
+  box-shadow: none;
+}
+
+tooltip decoration {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  margin: 0;
 }
 
 tooltip label {
@@ -109,18 +117,16 @@ window.popup {
 
 #window,
 #clock,
-#custom-cpu,
-#memory,
-#disk,
+#custom-system,
 #pulseaudio,
 #network,
 #idle_inhibitor,
+#custom-clipboard,
 #tray,
 #custom-media,
+#custom-opencode,
 #custom-perf,
 #gamemode,
-#custom-gpus,
-#custom-cputemp,
 #custom-launcher,
 #custom-terminal,
 #custom-files,
@@ -169,11 +175,15 @@ window#waybar.empty #window,
 }
 
 #custom-terminal {
-  color: @GREEN@;
+  color: @ACCENT@;
 }
 
 #custom-files {
-  color: @CYAN@;
+  color: transparent;
+  background-image: url("@DOLPHIN_ICON@");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 18px 18px;
 }
 
 #gamemode {
@@ -196,6 +206,27 @@ window#waybar.empty #window,
   margin: 0;
 }
 
+#custom-clipboard {
+  color: @ACCENT@;
+  padding: 0 8px;
+}
+
+#custom-clipboard.empty {
+  color: @FG_DIM@;
+}
+
+#custom-opencode.running {
+  color: @ACCENT@;
+}
+
+#custom-opencode.done {
+  color: @GREEN@;
+}
+
+#custom-opencode.failed {
+  color: @URGENT@;
+}
+
 #custom-perf.performance {
   background: @URGENT_TRANS@;
   color: @URGENT@;
@@ -211,32 +242,15 @@ window#waybar.empty #window,
   color: @GREEN@;
 }
 
-#custom-gpus {
-  color: @CYAN@;
+#custom-system {
+  color: @ACCENT@;
+  background: @ACCENT_SOFT@;
 }
 
-#custom-cpu {
-  color: @YELLOW@;
-}
-
-#custom-cputemp {
-  color: @GREEN@;
-}
-
-#custom-cputemp.warning {
-  color: @YELLOW@;
-}
-
-#custom-cputemp.critical {
-  color: @URGENT@;
-}
-
-#memory {
-  color: @MEM@;
-}
-
-#disk {
-  color: @PURPLE@;
+#custom-system:hover,
+#network:hover {
+  color: @ACCENT_FG@;
+  background: @ACCENT@;
 }
 
 #pulseaudio {
@@ -248,7 +262,7 @@ window#waybar.empty #window,
 }
 
 #network {
-  color: @GREEN@;
+  color: @ACCENT@;
 }
 
 #network.disconnected {
