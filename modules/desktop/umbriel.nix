@@ -294,6 +294,10 @@ let
     exec ${pkgs.python3}/bin/python3 ${umbrielDir + "/scripts/wildos-vscode.py"} "$@"
   '';
 
+  wildosEquibop = pkgs.writeShellScriptBin "wildos-equibop" ''
+    exec ${pkgs.python3}/bin/python3 ${umbrielDir + "/scripts/wildos-equibop.py"} "$@"
+  '';
+
   wildosTheme = mkTool "wildos-theme" [
     pkgs.bash
     pkgs.coreutils
@@ -301,6 +305,7 @@ let
     wildosIcons
     wildosIconPicker
     wildosVscode
+    wildosEquibop
     pkgs.gnugrep
     pkgs.gnused
     pkgs.jq

@@ -117,6 +117,7 @@ if [ "$force" = 0 ] && [ "$stamp" = "$old_stamp" ] \
     jq -r '[.colors.color4,.special.background,.colors.color0,.special.foreground,.colors.color8]|@tsv' "$colors_file"
   )
   wildos-vscode "$v_accent" "$(contrast_fg "$v_accent")" "$v_bg" "$v_alt" "$v_fg" "$v_dim"
+  wildos-equibop "$v_accent" "$(contrast_fg "$v_accent")" "$v_bg" "$v_alt" "$v_fg" "$v_dim"
   exit 0
 fi
 
@@ -675,3 +676,4 @@ fi
 wildos-icons "$accent"
 wildos-icon-picker refresh
 wildos-vscode "$accent" "$accent_fg" "$bg" "$bg_alt" "$fg" "$dim"
+wildos-equibop "$accent" "$accent_fg" "$bg" "$bg_alt" "$fg" "$dim"

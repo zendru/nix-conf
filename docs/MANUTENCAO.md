@@ -199,7 +199,11 @@ em `modules/desktop/umbriel.nix`).
     imagens CSS pelo caminho), atualizando a pasta ao mudar tema ou wallpaper.
     O accent também é injetado em `workbench.colorCustomizations` do VSCode
     (`~/.config/Code/User/settings.json`, preservando as demais chaves) via
-    `wildos-vscode`; o VSCode recarrega o tema ao vivo. A camada
+    `wildos-vscode`; o VSCode recarrega o tema ao vivo. O mesmo accent é
+    injetado num bloco entre marcadores `wildos-equibop` no
+    `~/.config/equibop/settings/quickCss.css` (`wildos-equibop`, preservando
+    o CSS fora dos marcadores e atualizado ao trocar o wallpaper), então
+    funciona por cima de qualquer tema do Equibop/Equicord. A camada
     `wildos-glass.css` (com os hovers do GTK3) é reinstalada do Nix Store a
     cada tema, então continua válida independente da cor do wallpaper.
     Os ícones de terminal e de rede da Waybar também usam o accent (a rede
