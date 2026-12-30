@@ -132,7 +132,8 @@
   },
   "tray": {
     "spacing": 6,
-    "icon-size": 14
+    "icon-size": 14,
+    "show-passive-items": true
   },
   "clock": {
     "format": "󰃰 {:%H:%M · %d/%m}",

@@ -11,6 +11,9 @@ let
   # Decoração de janela do KWin no mesmo estilo (título escuro, botões
   # redondos com chevron/X).
   wildosDecoration = pkgs.callPackage ../../pkgs/kde/wildos-window-decoration.nix { };
+  plasmaForegroundBooster = pkgs.callPackage ../../pkgs/gaming/plasma-foreground-booster.nix {
+    kcgroups-dmemcg = pkgs.callPackage ../../pkgs/gaming/kcgroups-dmemcg.nix { };
+  };
 
   # O kded/gtkconfig do KDE reescreve colors.css com as cores do Breeze quando
   # o esquema muda, apagando o bloco do kde-material-you-gtk. Este serviço
@@ -22,7 +25,7 @@ let
       coreutils
       gnugrep
       inotify-tools
-      procps
+      kdeMaterialYouGtk
     ];
     text = builtins.readFile ../../pkgs/kde/kde-gtk-colors-reassert.sh;
   };
@@ -34,7 +37,12 @@ let
       jq
       gawk
       coreutils
+      gnugrep
+      gnused
       procps
+      util-linux
+      kdePackages.kconfig
+      (callPackage ../../pkgs/gtk/session-css.nix { })
     ];
     text = builtins.replaceStrings [ "@WILDOS_GLASS@" ] [ "${wildosGlass}" ] (
       builtins.readFile ../../pkgs/kde/kde-material-you-gtk.sh
@@ -87,14 +95,57 @@ in
   # Integração com celular (firewall e uinput configurados pela opção).
   programs.kdeconnect.enable = true;
 
+  # A prioridade de VRAM por janela usa o Plasma; o suporte dmem comum
+  # continua em modules/gaming/default.nix.
+  systemd.user.services.plasma-foreground-booster = {
+    description = "Prioritize VRAM for the foreground app in Plasma";
+    partOf = [ "graphical-session.target" ];
+    after = [ "plasma-plasmashell.service" ];
+    wantedBy = [ "plasma-core.target" ];
+    serviceConfig = {
+      Type = "dbus";
+      BusName = "org.kde.foreground-booster";
+      ExecStart = "${plasmaForegroundBooster}/bin/foreground_booster";
+      Restart = "on-failure";
+      RestartSec = 5;
+      Slice = "background.slice";
+    };
+  };
+
   systemd.user.services.kde-gtk-colors-reassert = {
     description = "Reapply Wild OS Glass CSS after KDE overwrites GTK colors.css";
     wantedBy = [ "graphical-session.target" ];
-    partOf = [ "graphical-session.target" ];
+    partOf = [ "plasma-workspace.target" ];
     after = [ "graphical-session.target" ];
+    # Esta integração é exclusiva do Plasma; o Umbriel mantém sua paleta
+    # própria e não deve importar o gerador de cores do KDE.
+    unitConfig.ConditionEnvironment = "XDG_CURRENT_DESKTOP=KDE";
     serviceConfig = {
+      ExecStartPre = pkgs.writeShellScript "plasma-restore-native-theme" ''
+        export PATH=${
+          pkgs.lib.makeBinPath [
+            pkgs.coreutils
+            pkgs.kdePackages.kconfig
+            pkgs.kdePackages.plasma-workspace
+          ]
+        }
+        config_dir="''${XDG_CONFIG_HOME:-$HOME/.config}"
+        state_dir="''${XDG_STATE_HOME:-$HOME/.local/state}/wildos"
+        scheme="$(kreadconfig6 --group General --key ColorScheme)"
+        icons="$(kreadconfig6 --group Icons --key Theme)"
+        if [ "$scheme" = WildOSPywal ] || [ "$icons" = WildOS-Papirus ] || [ "$icons" = WildOS-Breeze ]; then
+          mkdir -p "$state_dir"
+          backup="$state_dir/kdeglobals-before-plasma-$(date +%Y%m%d-%H%M%S)"
+          cp -- "$config_dir/kdeglobals" "$backup" || exit 1
+          if [ "$icons" = WildOS-Papirus ] || [ "$icons" = WildOS-Breeze ]; then
+            kwriteconfig6 --group Icons --key Theme breeze-dark
+          fi
+          if [ "$scheme" = WildOSPywal ]; then
+            plasma-apply-colorscheme BreezeDark
+          fi
+        fi
+      '';
       ExecStart = "${gtkColorsReassert}/bin/kde-gtk-colors-reassert";
-      # No Sway/Umbriel o script sai com 0; não deve ficar reiniciando.
       Restart = "on-failure";
       RestartSec = 2;
     };
@@ -105,10 +156,6 @@ in
   # recolore tudo conforme o papel de parede; o hook abaixo injeta a paleta
   # Material You e o CSS do vidro no colors.css (que o GTK3 recarrega ao
   # vivo quando o wallpaper muda).
-  environment.sessionVariables = {
-    GTK_THEME = "wildos-glass-dark";
-  };
-
   environment.systemPackages = [
     # Menus de contexto do Dolphin para manipular imagens (redimensionar,
     # converter, metadados, wallpaper...).

@@ -1,0 +1,32 @@
+--- a/src/polkitgnomeauthenticationdialog.c
++++ b/src/polkitgnomeauthenticationdialog.c
+@@ -860,7 +860,29 @@
+                                         gchar         **users)
+ {
+   PolkitGnomeAuthenticationDialog *dialog;
+   GtkWindow *window;
++  GdkScreen *screen = gdk_screen_get_default ();
++  static GtkCssProvider *user_css = NULL;
++
++  /* The session's agent can outlive several wallpaper changes. GTK loads
++   * the user's CSS at startup, so reload it before showing a new request. */
++  if (screen != NULL)
++    {
++      gchar *path = g_build_filename (g_get_user_config_dir (), "gtk-3.0",
++                                      "gtk.css", NULL);
++      if (user_css == NULL)
++        {
++          user_css = gtk_css_provider_new ();
++          gtk_style_context_add_provider_for_screen (screen,
++                                                     GTK_STYLE_PROVIDER (user_css),
++                                                     GTK_STYLE_PROVIDER_PRIORITY_USER + 1);
++        }
++      if (g_file_test (path, G_FILE_TEST_IS_REGULAR))
++        gtk_css_provider_load_from_path (user_css, path, NULL);
++      else
++        gtk_css_provider_load_from_data (user_css, "", 0, NULL);
++      g_free (path);
++    }
+ 
+   dialog = g_object_new (POLKIT_GNOME_TYPE_AUTHENTICATION_DIALOG,
+                          "action-id", action_id,

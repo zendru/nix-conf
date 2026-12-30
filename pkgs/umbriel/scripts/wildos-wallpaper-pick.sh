@@ -1,3 +1,5 @@
+case "${XDG_CURRENT_DESKTOP:-}" in [Uu]mbriel) ;; *) exit 0 ;; esac
+
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
 state_dir="$config_dir/wildos"
 mkdir -p "$state_dir"
@@ -33,20 +35,33 @@ fi
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/wildos/wallpaper-thumbs"
 mkdir -p "$cache"
 
-# Nome de miniatura baseado em hash do caminho relativo: evita vírgulas, pipes
-# e colisões de stem (o rofi corta o caminho do ícone na vírgula).
-thumb_path() {
-  local rel="$1" sum
-  sum="$(printf '%s' "$rel" | sha256sum | cut -c1-24)"
-  printf '%s/%s.jpg' "$cache" "$sum"
-}
+# Mantém os nomes já em cache; calcula os hashes em lote para evitar
+# abrir processos sha256sum e cut para cada imagem ao entrar no menu.
+mapfile -d '' -t thumbs < <(
+  printf '%s\0' "${files[@]}" | python3 -c '
+import hashlib
+import os
+import sys
+
+prefix = os.fsencode(sys.argv[1]) + b"/"
+cache = os.fsencode(sys.argv[2])
+for file in sys.stdin.buffer.read().split(b"\0")[:-1]:
+    key = hashlib.sha256(file.removeprefix(prefix)).hexdigest()[:24].encode()
+    sys.stdout.buffer.write(cache + b"/" + key + b".jpg\0")
+' "$dir" "$cache"
+)
 
 need=()
-for file in "${files[@]}"; do
-  rel="${file#"$dir"/}"
-  thumb="$(thumb_path "$rel")"
+selected=0
+current="$(head -n 1 "$state_dir/wallpaper" 2>/dev/null || true)"
+for index in "${!files[@]}"; do
+  file="${files[index]}"
+  thumb="${thumbs[index]}"
   if [ ! -s "$thumb" ] || [ "$file" -nt "$thumb" ]; then
-    need+=("$file")
+    need+=("$file" "$thumb")
+  fi
+  if [ "$file" = "$current" ]; then
+    selected="$index"
   fi
 done
 
@@ -59,13 +74,9 @@ if [ "${#need[@]}" -gt 0 ]; then
   export MAGICK_THREAD_LIMIT=1
   # shellcheck disable=SC2016
   printf '%s\0' "${need[@]}" |
-    xargs -0 -r -I{} -P "$jobs" nice -n 10 bash -c '
+    xargs -0 -r -n2 -P "$jobs" nice -n 10 bash -c '
       file="$1"
-      dir="$2"
-      cache="$3"
-      rel="${file#"$dir"/}"
-      sum="$(printf "%s" "$rel" | sha256sum | cut -c1-24)"
-      thumb="$cache/$sum.jpg"
+      thumb="$2"
       tmp="$thumb.$$.tmp.jpg"
       if magick "$file" -auto-orient -thumbnail "320x180^" -gravity center \
           -extent 320x180 -quality 78 "$tmp" 2>/dev/null; then
@@ -73,16 +84,17 @@ if [ "${#need[@]}" -gt 0 ]; then
       else
         rm -f "$tmp"
       fi
-    ' bash {} "$dir" "$cache"
+    ' bash
 fi
 
 # Emite o menu direto no pipe: o campo \0icon\x1f precisa do NUL real e
 # variáveis do bash não podem armazenar NUL.
 emit_menu() {
-  local file rel thumb
-  for file in "${files[@]}"; do
+  local index file rel thumb
+  for index in "${!files[@]}"; do
+    file="${files[index]}"
     rel="${file#"$dir"/}"
-    thumb="$(thumb_path "$rel")"
+    thumb="${thumbs[index]}"
     printf '%s' "$rel"
     if [ -s "$thumb" ]; then
       printf '\0icon\x1f%s' "$thumb"
@@ -92,7 +104,12 @@ emit_menu() {
 }
 
 choice="$(emit_menu | wildos-rofi -dmenu -show-icons -i -p "Papel de parede" \
-  -theme-str 'window { width: 900px; padding: 12px; } listview { lines: 6; columns: 3; spacing: 2px; } element { padding: 6px 8px; border-radius: 14px; } element-icon { size: 104px; }')" || exit 0
+  -selected-row "$selected" \
+  -theme-str 'window { width: 1080px; padding: 14px; }
+    listview { lines: 4; columns: 3; flow: horizontal; spacing: 8px; }
+    element { orientation: vertical; padding: 8px; spacing: 4px; border-radius: 14px; }
+    element-icon { size: 136px; horizontal-align: 0.5; }
+    element-text { horizontal-align: 0.5; }')" || exit 0
 [ -n "$choice" ] || exit 0
 
 file="$dir/$choice"

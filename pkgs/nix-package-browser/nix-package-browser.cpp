@@ -31,8 +31,7 @@
 #include <QVBoxLayout>
 #include <QVector>
 
-#include <KColorScheme>
-#include <KSharedConfig>
+#include <QSettings>
 
 #ifndef NIX_CONF_DIR
 #define NIX_CONF_DIR "/home/Yuhw/nix-conf"
@@ -226,16 +225,25 @@ public:
             }
         });
 
-        const QString configDir = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
-        paletteWatcher = new QFileSystemWatcher(this);
-        paletteReload = new QTimer(this);
-        paletteReload->setSingleShot(true);
-        paletteReload->setInterval(180);
-        connect(paletteReload, &QTimer::timeout, this, [this]() { reloadPalette(); });
-        connect(paletteWatcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &) {
-            paletteReload->start();
-        });
-        if (QDir(configDir).exists()) paletteWatcher->addPath(configDir);
+        if (qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains(QStringLiteral("umbriel"), Qt::CaseInsensitive)) {
+            const QString configDir = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+                                      + QStringLiteral("/umbriel");
+            paletteWatcher = new QFileSystemWatcher(this);
+            paletteReload = new QTimer(this);
+            paletteReload->setSingleShot(true);
+            paletteReload->setInterval(180);
+            connect(paletteReload, &QTimer::timeout, this, [this]() { reloadPalette(); });
+            connect(paletteWatcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &) {
+                paletteReload->start();
+            });
+            connect(paletteWatcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &) {
+                paletteReload->start();
+            });
+            if (QDir(configDir).exists()) paletteWatcher->addPath(configDir);
+            const QString palettePath = configDir + QStringLiteral("/qt-palette.ini");
+            if (QFileInfo::exists(palettePath)) paletteWatcher->addPath(palettePath);
+            reloadPalette();
+        }
 
         QTimer::singleShot(0, this, [this]() { ensureIndex(); });
     }
@@ -546,9 +554,36 @@ private:
 
     void reloadPalette()
     {
-        auto config = KSharedConfig::openConfig(QStringLiteral("kdeglobals"));
-        config->reparseConfiguration();
-        QApplication::setPalette(KColorScheme::createApplicationPalette(config));
+        if (!qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains(QStringLiteral("umbriel"), Qt::CaseInsensitive))
+            return;
+        const QString palettePath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+                                    + QStringLiteral("/umbriel/qt-palette.ini");
+        if (paletteWatcher && QFileInfo::exists(palettePath)
+            && !paletteWatcher->files().contains(palettePath))
+            paletteWatcher->addPath(palettePath);
+        QSettings config(palettePath, QSettings::IniFormat);
+        QPalette palette = QApplication::palette();
+        auto setColor = [&config, &palette](const QString &group, const QString &key,
+                                            QPalette::ColorRole role) {
+            config.beginGroup(group);
+            const QColor color(config.value(key).toString());
+            config.endGroup();
+            if (color.isValid()) palette.setColor(role, color);
+        };
+        setColor(QStringLiteral("Colors:Window"), QStringLiteral("BackgroundNormal"), QPalette::Window);
+        setColor(QStringLiteral("Colors:Window"), QStringLiteral("ForegroundNormal"), QPalette::WindowText);
+        setColor(QStringLiteral("Colors:View"), QStringLiteral("BackgroundNormal"), QPalette::Base);
+        setColor(QStringLiteral("Colors:View"), QStringLiteral("BackgroundAlternate"), QPalette::AlternateBase);
+        setColor(QStringLiteral("Colors:View"), QStringLiteral("ForegroundNormal"), QPalette::Text);
+        QColor placeholder = palette.color(QPalette::Text);
+        placeholder.setAlpha(180);
+        palette.setColor(QPalette::PlaceholderText, placeholder);
+        setColor(QStringLiteral("Colors:Button"), QStringLiteral("BackgroundNormal"), QPalette::Button);
+        setColor(QStringLiteral("Colors:Button"), QStringLiteral("ForegroundNormal"), QPalette::ButtonText);
+        setColor(QStringLiteral("Colors:Selection"), QStringLiteral("BackgroundNormal"), QPalette::Highlight);
+        setColor(QStringLiteral("Colors:Selection"), QStringLiteral("BackgroundNormal"), QPalette::Accent);
+        setColor(QStringLiteral("Colors:Selection"), QStringLiteral("ForegroundNormal"), QPalette::HighlightedText);
+        QApplication::setPalette(palette);
         const QString css = styleSheet();
         setStyleSheet(QString());
         setStyleSheet(css);

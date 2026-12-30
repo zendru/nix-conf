@@ -212,7 +212,7 @@ window#waybar.empty #window,
 }
 
 #custom-clipboard.empty {
-  color: @FG_DIM@;
+  color: @ACCENT@;
 }
 
 #custom-opencode.running {
@@ -248,7 +248,9 @@ window#waybar.empty #window,
 }
 
 #custom-system:hover,
-#network:hover {
+#network:hover,
+#custom-clipboard:hover,
+#idle_inhibitor:hover {
   color: @ACCENT_FG@;
   background: @ACCENT@;
 }
@@ -273,7 +275,7 @@ window#waybar.empty #window,
   min-height: 18px;
   padding: 0 6px;
   margin: 4px 2px;
-  color: @FG_DIM@;
+  color: @ACCENT@;
 }
 
 #idle_inhibitor.activated {

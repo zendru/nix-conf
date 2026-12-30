@@ -173,6 +173,8 @@ let
     wildosRofi
   ];
 
+  umbrielQtPlatformTheme = pkgs.callPackage ../../pkgs/umbriel/qt-platformtheme { };
+
   wildosIconPicker = pkgs.writeShellApplication {
     name = "wildos-icon-picker";
     runtimeInputs = with pkgs; [
@@ -181,7 +183,6 @@ let
       glib
       gnugrep
       gnused
-      kdePackages.kconfig
       libnotify
       wildosIcons
       wildosRofi
@@ -294,6 +295,31 @@ let
     exec ${pkgs.python3}/bin/python3 ${umbrielDir + "/scripts/wildos-vscode.py"} "$@"
   '';
 
+  umbrielSessionCondition = pkgs.writeShellScript "umbriel-session-condition" ''
+    case "''${XDG_CURRENT_DESKTOP:-}" in
+      [Uu]mbriel) exit 0 ;;
+      *) exit 1 ;;
+    esac
+  '';
+  kdedBlockedModules = [
+    "gtkconfig"
+    "plasma_accentcolor_service"
+    "lookandfeelautoswitcher"
+    "plasma_session_shortcuts"
+    "audioshortcutsservice"
+    "kameleon"
+  ];
+  umbrielTrayWatcherStart = pkgs.writeShellScript "umbriel-tray-watcher-start" ''
+    ${pkgs.systemd}/bin/busctl --user --timeout=5s call org.kde.kded6 /kded org.kde.kded6 loadModule s statusnotifierwatcher
+    for mod in ${builtins.concatStringsSep " " kdedBlockedModules}; do
+      ${pkgs.systemd}/bin/busctl --user --timeout=2s call org.kde.kded6 /kded org.kde.kded6 unloadModule s "$mod" >/dev/null 2>&1 || true
+    done
+    ${pkgs.systemd}/bin/busctl --user --timeout=5s get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems >/dev/null
+  '';
+  umbrielPolkitAgent = pkgs.polkit_gnome.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ (umbrielDir + "/polkit-reload-gtk.patch") ];
+  });
+
   wildosEquibop = pkgs.writeShellScriptBin "wildos-equibop" ''
     exec ${pkgs.python3}/bin/python3 ${umbrielDir + "/scripts/wildos-equibop.py"} "$@"
   '';
@@ -302,6 +328,7 @@ let
     pkgs.bash
     pkgs.coreutils
     pkgs.diffutils
+    pkgs.gawk
     wildosIcons
     wildosIconPicker
     wildosVscode
@@ -309,11 +336,11 @@ let
     pkgs.gnugrep
     pkgs.gnused
     pkgs.jq
-    pkgs.kdePackages.kconfig
     pkgs.procps
     pkgs.pywal
     pkgs.swaynotificationcenter
     pkgs.systemd
+    (pkgs.callPackage ../../pkgs/gtk/session-css.nix { })
     wildosUmbriel
     wildosWaybar
   ];
@@ -325,6 +352,7 @@ let
     pkgs.imagemagick
     pkgs.libnotify
     pkgs.procps
+    pkgs.python3
     pkgs.util-linux
     wildosDetach
     wildosRofi
@@ -367,7 +395,8 @@ let
     desktopName = "wildos-icon-picker.desktop";
     exec = "wildos-icon-picker";
     icon = "preferences-desktop-icons";
-    comment = "Trocar o tema de ícones GTK/Qt do sistema";
+    comment = "Trocar o tema de ícones GTK/Qt do Umbriel";
+    notShowIn = [ "KDE" ];
     categories = [
       "Settings"
       "DesktopSettings"
@@ -382,6 +411,7 @@ let
     exec = "wildos-wallpaper-pick";
     icon = "preferences-desktop-wallpaper";
     comment = "Trocar o papel de parede e gerar as cores do tema com pywal";
+    notShowIn = [ "KDE" ];
     categories = [
       "Settings"
       "DesktopSettings"
@@ -394,6 +424,44 @@ in
   # Mantém as duas sessões disponíveis no SDDM.
   programs.umbriel.enable = true;
   programs.umbriel.package = wildosUmbriel;
+  services.displayManager.defaultSession = "umbriel";
+
+  # Agent Polkit GTK exclusivo do Umbriel. O unit acompanha o ciclo da sessão
+  # gráfica e não deixa um agente KDE competir pelos diálogos de autorização.
+  systemd.user.services.umbriel-polkit-agent = {
+    description = "Polkit GTK authentication agent for Umbriel";
+    wantedBy = [ "graphical-session.target" ];
+    partOf = [ "graphical-session.target" ];
+    after = [ "graphical-session.target" ];
+    serviceConfig = {
+      ExecCondition = "${umbrielSessionCondition}";
+      ExecStart = "${umbrielPolkitAgent}/libexec/polkit-gnome-authentication-agent-1";
+      Restart = "on-failure";
+      RestartSec = 2;
+    };
+  };
+
+  # Sunshine e MEGA precisam encontrar o watcher já no início. Ele fica
+  # fora da Waybar para sobreviver a recargas da barra.
+  systemd.user.services.umbriel-tray-watcher = {
+    description = "Start the Umbriel StatusNotifier watcher";
+    after = [ "graphical-session.target" ];
+    partOf = [ "graphical-session.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecCondition = "${umbrielSessionCondition}";
+      ExecStart = "${umbrielTrayWatcherStart}";
+    };
+  };
+  systemd.user.services.sunshine = {
+    wants = [ "umbriel-tray-watcher.service" ];
+    after = [ "umbriel-tray-watcher.service" ];
+  };
+  systemd.user.services.megasync = {
+    wants = [ "umbriel-tray-watcher.service" ];
+    after = [ "umbriel-tray-watcher.service" ];
+  };
 
   # O portal padrão do Umbriel não implementa Secret; sem isso o Chrome/
   # Electron (os_crypt via portal Secret) e apps via libsecret não achariam
@@ -416,30 +484,57 @@ in
   systemd.user.services.umbriel.environment = {
     XCURSOR_THEME = "breeze_cursors";
     XCURSOR_SIZE = "24";
-    QT_QPA_PLATFORMTHEME = "kde";
+    GTK_THEME = "wildos-glass-dark";
+    QT_QPA_PLATFORMTHEME = "umbriel";
   };
-
-  # O kded é ativado via D-Bus pelo gerenciador de usuário. Limita seus
-  # padrões à sessão Umbriel, preservando os arquivos do usuário e do Plasma.
+  # Isola o kded6 dentro da sessão Umbriel (para o watcher SNI/Dolphin não
+  # carregar gtkconfig nem plasma_accentcolor_service) e remove kdedefaults
+  # herdado de eventual login anterior no Plasma.
   systemd.user.services.umbriel.preStart = ''
-    dirs="''${XDG_CONFIG_DIRS:-/etc/xdg}"
-    ${pkgs.systemd}/bin/systemctl --user set-environment \
-      "XDG_CONFIG_DIRS=/etc/xdg/wildos/umbriel-kde:''${dirs#/etc/xdg/wildos/umbriel-kde:}"
+    raw_dirs="''${XDG_CONFIG_DIRS:-/etc/xdg}"
+    clean_dirs=""
+    IFS=: read -r -a parts <<< "$raw_dirs"
+    for p in "''${parts[@]}"; do
+      [ -n "$p" ] || continue
+      case "$p" in
+        /etc/xdg/wildos/umbriel-kde|*/.config/kdedefaults) continue ;;
+      esac
+      clean_dirs="''${clean_dirs:+$clean_dirs:}$p"
+    done
+    new_dirs="/etc/xdg/wildos/umbriel-kde:''${clean_dirs:-/etc/xdg}"
+    ${pkgs.systemd}/bin/systemctl --user set-environment "XDG_CONFIG_DIRS=$new_dirs" || true
+    ${pkgs.dbus}/bin/dbus-update-activation-environment "XDG_CONFIG_DIRS=$new_dirs" || true
   '';
-  systemd.user.services.umbriel.postStop = ''
-    dirs="''${XDG_CONFIG_DIRS:-/etc/xdg}"
-    ${pkgs.systemd}/bin/systemctl --user set-environment \
-      "XDG_CONFIG_DIRS=''${dirs#/etc/xdg/wildos/umbriel-kde:}"
-  '';
-  environment.etc."xdg/wildos/umbriel-kde/kded5rc".text =
-    lib.concatMapStrings (module: "[Module-${module}]\nautoload=false\n")
-      [
-        "gtkconfig"
-        "plasma_accentcolor_service"
-        "lookandfeelautoswitcher"
-        "plasma_session_shortcuts"
-        "audioshortcutsservice"
+  # O gerenciador de usuário e o D-Bus podem sobreviver ao logout. Limpa
+  # as variáveis específicas do Umbriel antes do próximo login no Plasma.
+  systemd.user.services.umbriel.serviceConfig.ExecStopPost =
+    let
+      names = [
+        "GTK_THEME"
+        "QT_QPA_PLATFORMTHEME"
+        "QT_QUICK_CONTROLS_STYLE"
+        "QT_QPA_PLATFORM"
+        "_JAVA_AWT_WM_NONREPARENTING"
       ];
+    in
+    pkgs.writeShellScript "umbriel-clear-theme-environment" ''
+      raw_dirs="$(${pkgs.systemd}/bin/systemctl --user show-environment | ${pkgs.gnused}/bin/sed -n 's/^XDG_CONFIG_DIRS=//p')"
+      if [ -n "$raw_dirs" ]; then
+        clean_dirs=""
+        IFS=: read -r -a parts <<< "$raw_dirs"
+        for p in "''${parts[@]}"; do
+          [ -n "$p" ] || continue
+          [ "$p" = "/etc/xdg/wildos/umbriel-kde" ] && continue
+          clean_dirs="''${clean_dirs:+$clean_dirs:}$p"
+        done
+        ${pkgs.systemd}/bin/systemctl --user set-environment "XDG_CONFIG_DIRS=''${clean_dirs:-/etc/xdg}" || true
+        ${pkgs.dbus}/bin/dbus-update-activation-environment "XDG_CONFIG_DIRS=''${clean_dirs:-/etc/xdg}" || true
+      fi
+      ${pkgs.dbus}/bin/dbus-update-activation-environment ${
+        lib.concatMapStringsSep " " (name: "${name}=") names
+      } || true
+      ${pkgs.systemd}/bin/systemctl --user unset-environment ${lib.concatStringsSep " " names} || true
+    '';
 
   # Sobrescreve o swaync.service do pacote (que chama `swaync` sem argumentos e
   # carregava o config/tema padrão quando ativado via D-Bus pela Waybar).
@@ -449,7 +544,10 @@ in
     description = "Swaync notification daemon (Wild OS)";
     partOf = [ "graphical-session.target" ];
     after = [ "graphical-session.target" ];
-    unitConfig.ConditionEnvironment = "WAYLAND_DISPLAY";
+    unitConfig.ConditionEnvironment = [
+      "WAYLAND_DISPLAY"
+      "XDG_CURRENT_DESKTOP=umbriel"
+    ];
     # Botões do painel rodam scripts wildos-* (e `systemd-run` via
     # wildos-detach) do perfil do sistema; sem isso o serviço herda só o PATH
     # mínimo do systemd user.
@@ -466,7 +564,11 @@ in
     description = "awww wallpaper daemon (Wild OS)";
     partOf = [ "graphical-session.target" ];
     after = [ "graphical-session.target" ];
-    unitConfig.ConditionEnvironment = "WAYLAND_DISPLAY";
+    unitConfig.ConditionEnvironment = [
+      "WAYLAND_DISPLAY"
+      "XDG_CURRENT_DESKTOP=umbriel"
+    ];
+    restartIfChanged = false;
     serviceConfig = {
       ExecStart = "${pkgs.awww}/bin/awww-daemon";
       Restart = "on-failure";
@@ -497,6 +599,12 @@ in
       Name=NetworkManager Applet
       Hidden=true
     '';
+
+    # Desativa módulos exclusivos do Plasma no kded6 apenas durante o Umbriel.
+    "xdg/wildos/umbriel-kde/kded5rc".text =
+      lib.concatMapStrings (module: "[Module-${module}]\nautoload=false\n") kdedBlockedModules;
+    "xdg/wildos/umbriel-kde/kded6rc".text =
+      lib.concatMapStrings (module: "[Module-${module}]\nautoload=false\n") kdedBlockedModules;
 
     # Templates usados pelo wildos-theme para gerar as cores do wallpaper.
     "xdg/wildos/waybar-style.css.in".source = umbrielTemplates + "/waybar-style.css";
@@ -531,7 +639,7 @@ in
     networkmanagerapplet
     pywal
     libsForQt5.qt5ct
-    qt6Packages.qt6ct
+    umbrielQtPlatformTheme
 
     # Fontes e pacotes de ícones para o seletor
     nerd-fonts.jetbrains-mono

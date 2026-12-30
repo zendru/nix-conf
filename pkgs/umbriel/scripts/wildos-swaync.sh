@@ -6,7 +6,7 @@ if [ "${1:-}" != "--daemon" ]; then
 fi
 
 # Apps abertos pelos botões do painel herdam este env.
-export QT_QPA_PLATFORMTHEME=kde
+export QT_QPA_PLATFORMTHEME=umbriel
 style="/etc/xdg/wildos/swaync.css"
 if [ -r "$HOME/.config/wildos/swaync.css" ]; then
   style="$HOME/.config/wildos/swaync.css"

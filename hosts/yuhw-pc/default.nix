@@ -160,6 +160,13 @@ in
           patches = (old.patches or [ ]) ++ [ ../../pkgs/waybar/tray-menu-below-bar.patch ];
         });
       })
+      # O JamesDSP acompanha a paleta própria do Umbriel via
+      # ~/.config/umbriel/qt-palette.ini; não lê kdeglobals nem reinicia o DSP.
+      (final: prev: {
+        jamesdsp = prev.jamesdsp.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../../pkgs/jamesdsp/umbriel-live-palette.patch ];
+        });
+      })
       # Wild OS Glass (blur no KWin só na janela ativa) está desativado enquanto
       # a sessão principal é o Umbriel. Sem o patch, o KWin/Plasma usa o pacote
       # binário do cache do nixpkgs e deixa de compilar (~10 min) a cada
@@ -480,7 +487,9 @@ in
     };
   };
 
-  # MEGA (sincronização) — sobe junto com a sessão gráfica do KDE
+  # O unit gerencia o MEGA nas duas sessões, inclusive se o app gravar um
+  # atalho próprio em ~/.config/autostart.
+  systemd.user.services."app-megasync@autostart".enable = false;
   systemd.user.services.megasync = {
     description = "MEGAsync";
     wantedBy = [ "graphical-session.target" ];

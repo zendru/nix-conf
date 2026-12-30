@@ -18,7 +18,6 @@ autostart = [
   "wildos-idle",
   "wl-clip-persist --clipboard regular --selection-size-limit 33554432 --ignore-event-on-error",
   "wl-paste --watch cliphist store",
-  "/run/current-system/sw/libexec/polkit-kde-authentication-agent-1",
 ]
 mod_key = "Super"
 xwayland = true
@@ -30,7 +29,7 @@ xwayland_primary_output = "HDMI-A-1"
 
 [environment]
 GTK_THEME = "wildos-glass-dark"
-QT_QPA_PLATFORMTHEME = "kde"
+QT_QPA_PLATFORMTHEME = "umbriel"
 QT_QPA_PLATFORM = "wayland;xcb"
 NIXOS_OZONE_WL = "1"
 MOZ_ENABLE_WAYLAND = "1"
@@ -94,6 +93,11 @@ offset_y = 2
 # Só a RX 7600 no sistema: o único monitor é HDMI-A-1 (1920x1080@75).
 [output."HDMI-A-1"]
 mode = "1920x1080@75"
+# Permite scanout direto quando o jogo em tela cheia e o driver aceitam.
+# Este monitor não anuncia Adaptive-Sync e a saída mantém o VSync.
+direct_scanout = true
+vrr = "disabled"
+tearing = false
 position = [0, 0]
 scale = 1.0
 focus_at_startup = true

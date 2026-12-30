@@ -8,58 +8,9 @@
 let
   # dmem cgroup (Valve VRAM priority patch) — o kernel CachyOS já traz a parte do kernel
   dmemcgBooster = pkgs.callPackage ../../pkgs/gaming/dmemcg-booster.nix { };
-  kcgroupsDmemcg = pkgs.callPackage ../../pkgs/gaming/kcgroups-dmemcg.nix { };
-  plasmaForegroundBooster = pkgs.callPackage ../../pkgs/gaming/plasma-foreground-booster.nix {
-    kcgroups-dmemcg = kcgroupsDmemcg;
-  };
-
-  # Segura o perfil performance do PPD enquanto o GameMode estiver ativo.
-  # Usa um hold do PPD (via powerprofilesctl launch) em vez de "set": assim
-  # o perfil escolhido manualmente/por game-performance é preservado quando
-  # o jogo fecha, e holds simultâneos (GameMode + game-performance) não se
-  # atrapalham.
-  wildosPerfHold = pkgs.writeShellApplication {
-    name = "wildos-perf-hold";
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.procps
-      pkgs.power-profiles-daemon
-    ];
-    text = ''
-      state_dir="''${XDG_RUNTIME_DIR:-/tmp}/wildos"
-      pidfile="$state_dir/gamemode-hold.pid"
-      mkdir -p "$state_dir"
-
-      stop_hold() {
-        if [ -r "$pidfile" ]; then
-          local pid
-          pid="$(cat "$pidfile")"
-          if kill -0 "$pid" 2>/dev/null; then
-            pkill -TERM -P "$pid" 2>/dev/null || true
-            kill -TERM "$pid" 2>/dev/null || true
-          fi
-          rm -f "$pidfile"
-        fi
-      }
-
-      start_hold() {
-        stop_hold
-        # Sem perfil performance (ex.: acpi-cpufreq) não há o que segurar.
-        if [[ "$(powerprofilesctl list 2>/dev/null)" != *performance:* ]]; then
-          exit 0
-        fi
-        nohup powerprofilesctl launch -p performance -r "GameMode" \
-          -- sleep infinity >/dev/null 2>&1 &
-        echo $! > "$pidfile"
-      }
-
-      case "''${1:-}" in
-        start) start_hold ;;
-        stop) stop_hold ;;
-        *) echo "Uso: wildos-perf-hold {start|stop}" >&2; exit 2 ;;
-      esac
-    '';
-  };
+  performanceProfileAvailable = pkgs.writeShellScript "performance-profile-available" ''
+    [[ "$(${pkgs.power-profiles-daemon}/bin/powerprofilesctl list)" == *performance:* ]]
+  '';
 
   # O Clang 23 passou a tratar -Wincompatible-pointer-types como erro por
   # padrão; o configure do gnustep-base (dependência do Bottles) testa
@@ -307,12 +258,26 @@ in
   programs.gamemode = {
     enable = true;
     settings = {
-      # O PPD controla governor/EPP (amd-pstate-epp); não deixamos o GameMode
-      # mexer no governor por fora, para não brigar com o perfil manual.
+      # O Ryzen 5 3500X não tem iGPU. Desliga a heurística de potência
+      # integrada do GameMode sem consultar os contadores Intel RAPL.
+      general.igpu_power_threshold = 10000;
       custom = {
-        start = "${wildosPerfHold}/bin/wildos-perf-hold start";
-        end = "${wildosPerfHold}/bin/wildos-perf-hold stop";
+        start = "${pkgs.systemd}/bin/systemctl --user start wildos-game-performance-hold.service";
+        end = "${pkgs.systemd}/bin/systemctl --user stop wildos-game-performance-hold.service";
       };
+    };
+  };
+  # O hold do PPD termina junto com o GameMode (ou no logout). O systemd
+  # encerra o processo e o filho sem depender de PID salvo em disco.
+  systemd.user.services.wildos-game-performance-hold = {
+    description = "Hold the performance power profile while GameMode is active";
+    partOf = [
+      "gamemoded.service"
+      "graphical-session.target"
+    ];
+    serviceConfig = {
+      ExecCondition = "${performanceProfileAvailable}";
+      ExecStart = "${pkgs.power-profiles-daemon}/bin/powerprofilesctl launch -p performance -r GameMode -- ${pkgs.coreutils}/bin/sleep infinity";
     };
   };
   programs.gamescope = {
@@ -338,7 +303,6 @@ in
     mangohud
     vkbasalt
     gamePerformance
-    wildosPerfHold
     libnotify
     gravarIniciar
     gravarParar
@@ -437,19 +401,4 @@ in
     };
   };
 
-  # Move a janela em foco para o cgroup com VRAM prioritária.
-  systemd.user.services.plasma-foreground-booster = {
-    description = "Prioritize VRAM for the foreground app in Plasma";
-    partOf = [ "graphical-session.target" ];
-    after = [ "plasma-plasmashell.service" ];
-    wantedBy = [ "plasma-core.target" ];
-    serviceConfig = {
-      Type = "dbus";
-      BusName = "org.kde.foreground-booster";
-      ExecStart = "${plasmaForegroundBooster}/bin/foreground_booster";
-      Restart = "on-failure";
-      RestartSec = 5;
-      Slice = "background.slice";
-    };
-  };
 }

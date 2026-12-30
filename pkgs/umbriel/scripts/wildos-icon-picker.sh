@@ -1,3 +1,5 @@
+case "${XDG_CURRENT_DESKTOP:-}" in [Uu]mbriel) ;; *) exit 0 ;; esac
+
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
 gtk3="$config_dir/gtk-3.0/settings.ini"
 gtk4="$config_dir/gtk-4.0/settings.ini"
@@ -6,9 +8,7 @@ state_dir="$config_dir/wildos"
 state_file="$state_dir/icon-theme"
 
 current_icon_theme() {
-  if [ -f "$gtk3" ]; then
-    sed -n 's/^gtk-icon-theme-name=//p' "$gtk3" | head -n 1
-  fi
+  head -n 1 "$state_file" 2>/dev/null || true
 }
 
 collect_themes() {
@@ -17,7 +17,7 @@ collect_themes() {
   for dir in /run/current-system/sw/share/icons /usr/share/icons "$HOME/.local/share/icons" "$HOME/.icons"; do
     [ -d "$dir" ] || continue
     for path in "$dir"/*; do
-      [ -f "$path/index.theme" ] || continue
+      grep -qsE '^Directories[[:space:]]*=[[:space:]]*[^[:space:]]' "$path/index.theme" || continue
       name="${path##*/}"
       case "$name" in
         hicolor|default|locolor) continue ;;
@@ -39,10 +39,13 @@ sync_waybar_icon() {
 }
 
 refresh_icons() {
-  # Recarrega os ícones KDE e o CSS da barra, sem recriar a bandeja. O
-  # dolphin.svg da barra acompanha o tema salvo e a cor do wallpaper.
-  dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 || true
+  # Atualiza o CSS da barra e avisa os apps Qt/KF6 abertos na sessão Umbriel
+  # (via mtime de icon-theme + sinal passivo KIconLoader no barramento da sessão).
   sync_waybar_icon
+  if [ -f "$state_file" ]; then
+    touch "$state_file"
+  fi
+  dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 >/dev/null 2>&1 || true
   if [ -f "$state_dir/waybar.css" ]; then
     touch "$state_dir/waybar.css"
   fi
@@ -69,14 +72,18 @@ apply_theme() {
   fi
 
   gsettings set org.gnome.desktop.interface icon-theme "$theme" || true
-  if command -v kwriteconfig6 >/dev/null 2>&1; then
-    kwriteconfig6 --file kdeglobals --group Icons --key Theme "$theme" >/dev/null 2>&1 || true
-    for qt in qt5ct qt6ct; do
-      local qt_conf="$config_dir/$qt/$qt.conf"
-      mkdir -p "$(dirname "$qt_conf")"
-      kwriteconfig6 --file "$qt_conf" --group Appearance --key icon_theme "$theme" >/dev/null 2>&1 || true
-    done
-  fi
+  for qt in qt5ct qt6ct; do
+    local qt_conf="$config_dir/$qt/$qt.conf"
+    mkdir -p "$(dirname "$qt_conf")"
+    if [ ! -f "$qt_conf" ]; then
+      printf '[Appearance]\n' > "$qt_conf"
+    fi
+    if grep -q '^icon_theme=' "$qt_conf"; then
+      sed -i "s|^icon_theme=.*|icon_theme=${theme}|" "$qt_conf"
+    else
+      sed -i "/^\[Appearance\]/a icon_theme=${theme}" "$qt_conf"
+    fi
+  done
 
   mkdir -p "$state_dir"
   printf '%s\n' "$theme" > "$state_file"
@@ -108,7 +115,7 @@ pick_theme() {
   choice="${choice%%  (atual)}"
   apply_theme "$choice"
   notify-send -a "Tema de ícones" -i "preferences-desktop-icons" \
-    "Tema de ícones alterado" "Agora: $choice (reabra os apps para aplicar)"
+    "Tema de ícones alterado" "Agora: $choice"
 }
 
 case "${1:-pick}" in

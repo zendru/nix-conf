@@ -87,9 +87,17 @@ listview {
     lines: 8;
     columns: 1;
     spacing: 4px;
-    scrollbar: false;
+    scrollbar: true;
     fixed-height: false;
     padding: 4px 0px;
+}
+
+scrollbar {
+    width: 8px;
+    handle-width: 8px;
+    background-color: @bg-alt;
+    handle-color: @accent;
+    border-radius: 8px;
 }
 
 element {

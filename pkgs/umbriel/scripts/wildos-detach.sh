@@ -16,5 +16,5 @@ exec systemd-run --user --collect --quiet \
   --setenv="XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}" \
   --setenv="XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" \
   --setenv="WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-wayland-0}" \
-  --setenv="QT_QPA_PLATFORMTHEME=${QT_QPA_PLATFORMTHEME:-kde}" \
+  --setenv="QT_QPA_PLATFORMTHEME=${QT_QPA_PLATFORMTHEME:-umbriel}" \
   -- "$command_path" "$@"

@@ -11,7 +11,7 @@ hosts/yuhw-pc/default.nix    # configuração da máquina, overlays e pacotes do
 hosts/yuhw-pc/hardware-configuration.nix  # gerado; não editar à mão
 modules/boot/eac.nix         # kernel EAC/CachyOS e Secure Boot
 modules/boot/vfio.nix        # (arquivado/desativado) especialização windows-vfio e kernel não-EAC
-modules/desktop/kde.nix      # Plasma (fallback/padrão do SDDM), KWin, tema GTK, Material You, utilitários KDE
+modules/desktop/kde.nix      # Plasma (fallback no SDDM), KWin, tema GTK, Material You, utilitários KDE
 modules/desktop/umbriel.nix  # sessão Umbriel (Wayland): configs, scripts wildos-*, pacotes e env da sessão
 modules/gaming/default.nix   # Steam/Heroic/Bottles, gravação, jogos, Waydroid
 modules/apps/nix-updater.nix # autostart do atualizador na bandeja
@@ -121,11 +121,28 @@ pkgs/nix-package-browser/    # buscador Qt de pacotes (nixpkgs/chaotic/flakes)
   o `GpuSpec` `rx7600` em `pkgs/gpu-launcher/gpu-launcher.cpp` (agora o
   caminho real é `/dev/dri/by-path/pci-0000:08:00.0-render`, `renderD128`).
 
+### Jogos no Umbriel
+
+- O `HDMI-A-1` está em **1920×1080 a 75 Hz**. O scanout direto fica
+  permitido para clientes compatíveis em tela cheia. O monitor atual não
+  anuncia VRR (`vrr_capable=0`); Adaptive-Sync e tearing ficam desligados.
+- Jogos Wayland identificados como `game`, IDs `steam_app_*`, Gamescope e
+  executáveis Wine/Proton ficam opacos e sem blur. Use `Mod+F` para tela
+  cheia; `umbriel outputs --json` mostra se o scanout direto foi aceito.
+  O teste com `vkcube` usa a RX 7600 via RADV; não mede FPS de um jogo.
+- Para ativar o GameMode na Steam, use `gamemoderun %command%` nas opções
+  de inicialização do jogo. O perfil `performance` do power-profiles-daemon
+  é mantido pela unit `wildos-game-performance-hold.service` e liberado
+  quando o último jogo sai do GameMode. Confira com `gamemoded -s` e
+  `powerprofilesctl list-holds`. O scheduler `scx_lavd` já roda em modo
+  automático. O booster de VRAM da janela em foco usa APIs do Plasma e só
+  inicia no Plasma; o suporte dmem comum fica no módulo de jogos.
+
 ### Sessão Umbriel (Wayland) — Wild OS Glass
 
-O Plasma/KDE continua sendo a sessão padrão do SDDM e o fallback; o Umbriel
-é a sessão alternativa com a barra/menus/tema próprios (`programs.umbriel.enable`
-em `modules/desktop/umbriel.nix`).
+O Umbriel é a sessão padrão do SDDM, com barra, menus e tema próprios. O
+Plasma Wayland continua disponível como fallback no seletor do SDDM. Para
+alternar no mesmo usuário, encerre a sessão atual e escolha a outra no SDDM.
 
 - **GPU e monitor**
   - Só existe a RX 7600; `modules/desktop/umbriel.nix` **não define mais**
@@ -169,29 +186,34 @@ em `modules/desktop/umbriel.nix`).
     se o upstream já cobrir esse caso. Mudanças no binário exigem novo login.
 - **Tema/pywal**
   - `wildos-theme` (chamado com `--ensure` no autostart) lê o wallpaper atual
-    (`~/.config/wildos/wallpaper`, com fallback para o Plasma/SDDM), roda
+    (`~/.config/wildos/wallpaper`), roda
     `wal` e gera cores para Waybar (`~/.config/wildos/waybar.css`), rofi
     (`~/.config/wildos/rofi.rasi`), SwayNC (`~/.config/wildos/swaync.css`),
-    kitty (`~/.config/kitty/material-you.conf`), GTK 3/4
-    (`~/.config/gtk-3.0|4.0/material-you.css`), Qt5/Qt6 (`pywal.conf`),
-    KDE (`~/.local/share/color-schemes/WildOSPywal.colors` + `kdeglobals`),
+    kitty (`~/.config/kitty/material-you-umbriel.conf`), GTK 3/4
+    (`~/.config/gtk-3.0|4.0/material-you-umbriel.css`), Qt5/Qt6 (`pywal.conf`),
+    a paleta Qt isolada do Umbriel (`~/.config/umbriel/qt-palette.ini`),
     Umbriel (`~/.config/umbriel/colors.toml`) e os temas `WildOS-Papirus`
     e `WildOS-Breeze` em `~/.local/share/icons/`. O `wildos-icon-picker restore`
     sincroniza a escolha salva em `~/.config/wildos/icon-theme` com GTK,
-    GSettings, Qt e KDE. O `wildos-rofi` lê a mesma escolha. Sem escolha
+    GSettings e qt5ct/qt6ct, sem escrever em `kdeglobals`. O `wildos-rofi` lê
+    a mesma escolha. Sem escolha
     salva, o padrão é `WildOS-Papirus`. Para alternar use `Mod+Shift+I`.
+    Quando o accent do pywal não contrasta com o fundo, o script ajusta a
+    luminosidade mantendo a cor de origem como referência.
   - Em troca de wallpaper (`wildos-wallpaper-pick`), o picker grava
     `~/.config/wildos/wallpaper` e aplica o `swaybg` **primeiro**, em um
     serviço systemd transiente próprio (`wildos-detach` + `wildos-wallpaper`);
     o `wildos-wallpaper` encerra instâncias antigas tanto de `swaybg` quanto
     de `.swaybg-wrapped` (wrapper do Nix) antes de subir a nova. Só depois
     roda o `wildos-theme --force`, que aplica primeiro as cores rápidas
-    (CSS/GTK/Qt/KDE/Umbriel/kitty). A Waybar observa `waybar.css` com
+    (CSS/GTK/Qt/Umbriel/kitty). A Waybar observa `waybar.css` com
     `reload_style_on_change`, mantendo o host da bandeja ativo. O script
     aplica o CSS do SwayNC com
-    `swaync-client -rs`, reinicia `xdg-desktop-portal-gtk.service` para os
-    diálogos GTK/Electron e reinicia o agente Polkit KDE (ele lê a paleta do
-    `kdeglobals` só ao iniciar). Em seguida `scripts/wildos-icons.py` recolore
+    `swaync-client -rs` e reinicia `xdg-desktop-portal-gtk.service` para os
+    diálogos GTK/Electron. O unit `umbriel-polkit-agent` mantém o agente
+    Polkit GTK vinculado ao ciclo da sessão; o agente relê o CSS antes de
+    abrir cada diálogo, sem precisar reiniciar a cada wallpaper. Em seguida
+    `scripts/wildos-icons.py` recolore
     as pastas padrão do Papirus-Dark, preservando variantes explícitas,
     e os SVGs `ColorScheme-Accent` do Breeze escuro. O ícone `org.kde.dolphin`
     acompanha o accent no Rofi e na Waybar: o seletor gera
@@ -210,37 +232,55 @@ em `modules/desktop/umbriel.nix`).
     desconectada continua em `@URGENT@`). O CSS já é renderizado com o ícone
     versionado gerado por `wildos-icons --dolphin`, então a pasta muda junto
     com o terminal. Os apps Qt próprios (`nix-updater-tray` e
-    `nix-package-browser`) observam mudanças de `kdeglobals` e reaplicam
-    `KColorScheme::createApplicationPalette`, atualizando a paleta ao vivo.
+    `nix-package-browser`) observam `~/.config/umbriel/` e reaplicam a paleta
+    `qt-palette.ini` ao vivo. O JamesDSP observa o mesmo arquivo e reaplica
+    tema/paleta sem reiniciar o processamento de áudio. No Umbriel, o estilo
+    Breeze com paleta padrão usa Fusion para os controles seguirem a cor
+    do wallpaper. O patch só atua com
+    `XDG_CURRENT_DESKTOP=umbriel`; no Plasma o app conserva o comportamento
+    original. O Haruna é Kirigami/KColorScheme: no Umbriel um patch o faz
+    ler `qt-palette.ini` (formato `Colors:*` do KDE) ao vivo, sem passar
+    por `kdeglobals`; no Plasma ele continua seguindo o esquema do KDE. A
+    paleta do qt5ct/qt6ct usa todos os papéis de `QPalette` (incluindo
+    `PlaceholderText` e `Accent` no Qt 6); listas curtas fazem o qt6ct
+    descartar a paleta inteira.
     No Breeze, as ações têm prioridade
     sobre nomes parciais de aplicativos (ex.: `go-previous` antes de `go`).
-    `wildos-icon-picker refresh` sinaliza ao KIconLoader e atualiza o CSS
-    sem reiniciar a Waybar. A geração usa a cor e os caminhos da
+    `wildos-icon-picker refresh` atualiza o CSS sem reiniciar a Waybar nem
+    sinalizar o KIconLoader do Plasma. A geração usa a cor e os caminhos da
     Nix Store como chave de cache e troca a pasta pronta com `mv --exchange`.
-  - As miniaturas do picker ficam em `~/.cache/wildos/wallpaper-thumbs` com
-    nome em hash do caminho relativo (aceita vírgula/pipe/espaços no nome do
-    arquivo sem quebrar o `icon` do rofi).
+  - As miniaturas do picker ficam em `~/.cache/wildos/wallpaper-thumbs`, com
+    hashes do caminho relativo calculados em lote (aceita vírgula/pipe/espaços
+    sem quebrar o `icon` do Rofi). O picker destaca o wallpaper atual. Ele e
+    o menu de apps têm barra de rolagem.
 - **Bloqueio de tela (`wildos-lock`)**
   - `wildos-idle` (15 min), `before-sleep`, o menu de energia e os atalhos
     `Mod+Ctrl+L` / `Mod+Shift+L` chamam `wildos-lock` em vez de `swaylock`
     direto.
-  - Ele usa o wallpaper atual (`~/.config/wildos/wallpaper`, com fallback
-    Plasma/SDDM) e as cores do pywal (`~/.cache/wal/colors.json`) no anel,
+  - Ele usa o wallpaper atual (`~/.config/wildos/wallpaper`) e as cores
+    do pywal (`~/.cache/wal/colors.json`) no anel,
     texto e layout; o indicador fica sempre visível e centralizado em cada
     monitor, com layout do teclado (`--show-keyboard-layout`) e contagem de
     tentativas erradas.
 - **Waybar, SwayNC e bandeja**
-  - `wildos-waybar` ativa `statusnotifierwatcher` no kded6 antes de abrir a
-    barra. Assim o registro de ícones sobrevive ao reinício da Waybar.
+  - `umbriel-tray-watcher.service` ativa `statusnotifierwatcher` no kded6
+    antes da Waybar, MEGAsync e Sunshine. Assim o registro sobrevive à
+    recarga da barra e os apps conseguem criar seus ícones no boot.
+    Itens passivos, como o KDE Connect desconectado, continuam visíveis
+    com o ícone atenuado. O MEGA inicia pelo unit `megasync.service`.
     O script também salva e recupera itens ausentes via `busctl` se o
     responsável pelo registro mudar. Evite desativar o watcher no `kded5rc`.
-  - A sessão Umbriel inclui `/etc/xdg/wildos/umbriel-kde` em `XDG_CONFIG_DIRS`
-    para evitar que o kded aplique temas e atalhos do Plasma. O diretório
-    sai da lista ao encerrar a sessão. O Plasma mantém seus próprios padrões.
+  - Umbriel usa `QT_QPA_PLATFORMTHEME=umbriel`, a paleta própria em
+    `~/.config/umbriel/qt-palette.ini` e o unit Polkit GTK. Não altera
+    `kdeglobals`, não injeta diretórios XDG temporários nem usa hooks de
+    accent do Plasma. O serviço de cores GTK do KDE só executa em
+    `XDG_CURRENT_DESKTOP=KDE`; SwayNC, awww e o Polkit GTK são do Umbriel.
+    No logout do Umbriel, o serviço limpa as variáveis de tema que publicou no
+    systemd e no D-Bus. A troca do platform theme entra no próximo login.
   - O indicador do OpenCode usa a sessão principal ativa mais recente ou,
     sem atividade, a última atualizada. A variante aparece no tooltip.
-    OpenCode, Mixer e Desligar são abertos pela Central. O botão de áudio
-    da barra alterna o mudo e a rolagem ajusta o volume. Na Central,
+    OpenCode, Mixer, Atalhos, Espaços e Desligar são abertos pela Central.
+    O botão de áudio da barra alterna o mudo e a rolagem ajusta o volume. Na Central,
     **Pegar cor** copia a cor da tela em hexadecimal.
   - `wildos-panel system` e `wildos-panel network` abrem os painéis GTK
     da Waybar (`pkgs/umbriel/panel/`). Fecham com Esc, × ou clique fora.
@@ -328,18 +368,32 @@ em `modules/desktop/umbriel.nix`).
 - Se o nixpkgs corrigir upstream ou mudar esses arquivos, o `postPatch` pode
   falhar. É só remover o override correspondente ou ajustar o patch.
 
-### Tema GTK / Material You (Plasma/KDE)
+### Tema GTK / Material You do Plasma
 
-No Umbriel as cores de GTK/Qt/KDE também são geradas pelo `wildos-theme`
-(pywal), veja a seção da sessão Umbriel acima.
+No Umbriel, GTK e Qt são gerados pelo `wildos-theme` (pywal). No Plasma,
+Qt segue o esquema/ícones do KDE e GTK segue o Material You do Plasma.
+O GTK só carrega um `gtk.css` por usuário: cada sessão seleciona seus
+imports ao entrar, preservando o CSS adicional. A paleta de cada uma é
+armazenada separadamente. O SDDM conserva o próprio tema, com a cópia do
+wallpaper do Plasma; o Umbriel não usa essa cópia.
+
+- No primeiro login do Plasma, se `kdeglobals` ainda trouxer
+  `WildOSPywal` ou os ícones `WildOS-Papirus`/`WildOS-Breeze` legados, o
+  serviço salva uma cópia em `~/.local/state/wildos/` e volta ao Breeze
+  escuro nesses campos. O Material You volta a seguir o wallpaper do Plasma.
+- `~/.config/kitty/kitty.conf` usa
+  `globinclude material-you-${XDG_CURRENT_DESKTOP}.conf`; as cores do
+  terminal são escolhidas ao abrir o Kitty. VSCode e Equibop continuam
+  compartilhando suas preferências de aplicativo entre os dois logins,
+  assim como áudio, KWallet e KDE Connect.
 
 - `pkgs/gtk/wildos-glass-*.css`: camada visual sobre `adw-gtk3`.
   No GTK3, o hover cobre botões de barra/ícone, itens de menu, abas, trilhos
   de navegação, linhas de árvore/listas (ex.: virt-manager) e check/radio.
 - `pkgs/kde/kde-material-you-gtk.sh`: lê o JSON em
   `/tmp/kde-material-you-colors-$USER.json`, gera
-  `~/.config/gtk-3.0/material-you.css`, `gtk-4.0/material-you.css`,
-  `colors.css`, `wildos-glass.css` e paleta do kitty.
+  `~/.config/gtk-3.0/material-you-plasma.css`, `gtk-4.0/material-you-plasma.css`,
+  `colors.css`, `wildos-glass.css` e `~/.config/kitty/material-you-KDE.conf`.
 - `pkgs/kde/kde-gtk-colors-reassert.sh`: serviço que reaplica o bloco quando
   o `gtkconfig` do KDE sobrescreve `colors.css`/`gtk.css`.
 - Se as cores do GTK pararem de acompanhar o wallpaper:
@@ -362,13 +416,16 @@ reinstalar o sistema ou perder o home, recrie (ou regenere, onde indicado):
     `~/.cache/wildos/wallpaper-thumbs` (miniaturas do picker, nomeadas por
     hash do caminho relativo do wallpaper).
   - `~/.cache/wal/colors.json` (paleta do pywal).
-  - `~/.config/umbriel/colors.toml` (cores do próprio Umbriel, gerada pelo
-    `wildos-theme` e incluída pelo `config.toml` via `[include.optional]`).
+  - `~/.config/umbriel/colors.toml` e `qt-palette.ini` (cores do Umbriel,
+    geradas pelo `wildos-theme`; a primeira é incluída pelo `config.toml` via
+    `[include.optional]` e a segunda também serve de esquema KColorScheme
+    para o Haruna no Umbriel).
   - `~/.local/share/icons/WildOS-{Papirus,Breeze}` (temas recoloridos),
-    `~/.config/gtk-3.0/material-you.css`, `~/.config/gtk-4.0/material-you.css`,
-    `~/.config/kitty/material-you.conf`, `~/.config/qt5ct/pywal.conf`,
-    `~/.config/qt6ct/pywal.conf` e
-    `~/.local/share/color-schemes/WildOSPywal.colors`.
+     `~/.config/gtk-3.0/material-you-umbriel.css`, `~/.config/gtk-4.0/material-you-umbriel.css`,
+     `~/.config/kitty/material-you-umbriel.conf`, `~/.config/qt5ct/pywal.conf`,
+    `~/.config/qt6ct/pywal.conf`. Umbriel não altera
+    `~/.local/share/color-schemes` nem `~/.config/kdeglobals`, reservados ao
+    Plasma.
   - `~/.config/autostart/jdsp-gui.desktop` (autostart do JamesDSP em modo
     tray, apontando para `/run/current-system/sw/bin/jamesdsp --tray`).
   - `~/.config/pipewire/pipewire.conf.d/99-echo-cancel.conf`: WebRTC AEC em

@@ -4,7 +4,6 @@
   pkg-config,
   qt6,
   python3,
-  kdePackages,
   nixConfDir ? "/home/Yuhw/nix-conf",
 }:
 
@@ -21,8 +20,6 @@ stdenv.mkDerivation {
   buildInputs = [
     qt6.qtbase
     qt6.qtwayland
-    kdePackages.kcolorscheme
-    kdePackages.kconfig
   ];
 
   buildPhase = ''
@@ -31,14 +28,8 @@ stdenv.mkDerivation {
       -DNIX_CONF_DIR='"${nixConfDir}"' \
       -DNIX_PACKAGE_BROWSER_INDEXER="\"$out/libexec/nix-package-browser-index\"" \
       $(pkg-config --cflags Qt6Widgets) \
-      -I${kdePackages.kcolorscheme.dev}/include/KF6/KColorScheme \
-      -I${kdePackages.kconfig.dev}/include/KF6/KConfigCore \
-      -I${kdePackages.kconfig.dev}/include/KF6/KConfigGui \
-      -I${kdePackages.kconfig.dev}/include/KF6/KConfig \
       ${./nix-package-browser.cpp} -o nix-package-browser \
-      $(pkg-config --libs Qt6Widgets) \
-      -L${kdePackages.kcolorscheme}/lib -lKF6ColorScheme \
-      -L${kdePackages.kconfig}/lib -lKF6ConfigCore -lKF6ConfigGui
+      $(pkg-config --libs Qt6Widgets)
     runHook postBuild
   '';
 

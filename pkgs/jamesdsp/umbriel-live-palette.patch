@@ -1,0 +1,116 @@
+--- a/src/utils/StyleHelper.cpp
++++ b/src/utils/StyleHelper.cpp
+@@ -5,6 +5,8 @@
+ #include <eeleditor.h>
+ 
+ #include <QApplication>
++#include <QSettings>
++#include <QStandardPaths>
+ #include <QTextStream>
+ 
+ StyleHelper::StyleHelper(QObject *host)
+@@ -19,6 +21,7 @@
+     QApplication::setStyle(AppConfig::instance().get<QString>(AppConfig::Theme));
+ 
+     QString     color_palette = AppConfig::instance().get<QString>(AppConfig::ThemeColors);
++    const bool umbriel = qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains(QStringLiteral("umbriel"), Qt::CaseInsensitive);
+ 	auto        palettes      = ColorStyleProvider::TABLE();
+ 
+ 	if (color_palette == "custom")
+@@ -49,6 +52,33 @@
+ #else
+ 		QApplication::setPalette(getDefaultLightPalette());
+ #endif
++        if (umbriel) {
++            const QString palettePath = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
++                                        + QStringLiteral("/umbriel/qt-palette.ini");
++            QSettings config(palettePath, QSettings::IniFormat);
++            QPalette palette = QApplication::palette();
++            auto setColor = [&config, &palette](const QString &group,
++                                                const QString &key,
++                                                QPalette::ColorRole role) {
++                config.beginGroup(group);
++                const QColor color(config.value(key).toString());
++                config.endGroup();
++                if (color.isValid())
++                    palette.setColor(role, color);
++            };
++            setColor(QStringLiteral("Colors:Window"), QStringLiteral("BackgroundNormal"), QPalette::Window);
++            setColor(QStringLiteral("Colors:Window"), QStringLiteral("ForegroundNormal"), QPalette::WindowText);
++            setColor(QStringLiteral("Colors:View"), QStringLiteral("BackgroundNormal"), QPalette::Base);
++            setColor(QStringLiteral("Colors:View"), QStringLiteral("BackgroundAlternate"), QPalette::AlternateBase);
++            setColor(QStringLiteral("Colors:View"), QStringLiteral("ForegroundNormal"), QPalette::Text);
++            setColor(QStringLiteral("Colors:Button"), QStringLiteral("BackgroundNormal"), QPalette::Button);
++            setColor(QStringLiteral("Colors:Button"), QStringLiteral("ForegroundNormal"), QPalette::ButtonText);
++            setColor(QStringLiteral("Colors:Selection"), QStringLiteral("BackgroundNormal"), QPalette::Highlight);
++            setColor(QStringLiteral("Colors:Selection"), QStringLiteral("BackgroundNormal"), QPalette::Accent);
++            setColor(QStringLiteral("Colors:Selection"), QStringLiteral("ForegroundNormal"), QPalette::HighlightedText);
++            setColor(QStringLiteral("Colors:Window"), QStringLiteral("ForegroundLink"), QPalette::Link);
++            QApplication::setPalette(palette);
++        }
+ 	}
+ 
+     QFile f(":/styles/default.qss");
+--- a/src/MainWindow.cpp
++++ b/src/MainWindow.cpp
+@@ -32,11 +32,15 @@
+ #include <QClipboard>
+ #include <QDebug>
+ #include <QFileDialog>
++#include <QFileInfo>
++#include <QFileSystemWatcher>
+ #include <QGraphicsOpacityEffect>
+ #include <QInputDialog>
+ #include <QMenu>
+ #include <QMessageBox>
+ #include <QSessionManager>
++#include <QStandardPaths>
++#include <QTimer>
+ #include <QWhatsThis>
+ 
+ using namespace std;
+@@ -339,15 +343,41 @@
+     {
+         connectActions();
+ 
+-        connect(&AppConfig::instance(), &AppConfig::themeChanged, this, [this]()
++        const auto refreshStyle = [this]()
+         {
+             _styleHelper->SetStyle();
+             ui->frame->setStyleSheet(QString("QFrame#frame{background-color: %1;}").arg(qApp->palette().window().color().lighter().name()));
+-            ui->tabhost->setStyleSheet(QString("QWidget#tabHostPage1,QWidget#tabHostPage2,QWidget#tabHostPage3,QWidget#tabHostPage4,QWidget#tabHostPage5,QWidget#tabHostPage6,QWidget#tabHostPage7{background-color: %1;}").arg(qApp->palette().window().color().lighter().name()));
++            ui->tabhost->setStyleSheet(QString("QWidget#tabHostPage1,QWidget#tabHostPage2,QWidget#tabHostPage3,QWidget#tabHostPage4,QWidget#tabHostPage5,QWidget#tabHostPage6,QWidget#tabHostPage7,QWidget#tabHostPage8,QWidget#tabHostPage9{background-color: %1;}").arg(qApp->palette().window().color().lighter().name()));
+             ui->tabbar->redrawTabBar();
+             ui->eq_widget->setAccentColor(palette().highlight().color());
+             ui->comp_response->setAccentColor(palette().highlight().color());
+-        });
++        };
++
++        connect(&AppConfig::instance(), &AppConfig::themeChanged, this, refreshStyle);
++
++        if (qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains("umbriel", Qt::CaseInsensitive))
++        {
++            const QString palettePath = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
++                                        + QStringLiteral("/umbriel/qt-palette.ini");
++            auto *watcher = new QFileSystemWatcher(this);
++            auto *reload = new QTimer(this);
++            reload->setSingleShot(true);
++            reload->setInterval(120);
++
++            const auto watchPalette = [watcher, palettePath]() {
++                if (QFileInfo::exists(palettePath) && !watcher->files().contains(palettePath))
++                    watcher->addPath(palettePath);
++            };
++            watchPalette();
++            watcher->addPath(QFileInfo(palettePath).absolutePath());
++            const auto queueReload = [reload]() { reload->start(); };
++            connect(watcher, &QFileSystemWatcher::fileChanged, this, queueReload);
++            connect(watcher, &QFileSystemWatcher::directoryChanged, this, queueReload);
++            connect(reload, &QTimer::timeout, this, [watchPalette, refreshStyle]() {
++                watchPalette();
++                refreshStyle();
++            });
++        }
+ 
+         connect(&AppConfig::instance(), &AppConfig::updated, this, &MainWindow::onAppConfigUpdated);
+     }
