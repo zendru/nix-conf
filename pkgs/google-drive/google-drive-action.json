@@ -1,0 +1,16 @@
+{
+    "KPlugin": {
+        "Id": "google-drive-share-action",
+        "Name": "Google Drive: Copiar link público",
+        "Description": "Copia um link público do Google Drive (expira em 1 dia); aparece somente dentro de ~/GoogleDrive",
+        "Icon": "insert-link",
+        "MimeTypes": [
+            "application/octet-stream",
+            "inode/directory"
+        ],
+        "ServiceTypes": [
+            "KFileItemAction/Plugin"
+        ],
+        "EnabledByDefault": true
+    }
+}

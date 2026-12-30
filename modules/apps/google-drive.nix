@@ -23,24 +23,7 @@ let
       (builtins.readFile ../../pkgs/google-drive/google-drive-share.py)
   );
 
-  googleDriveShareMenu = pkgs.writeTextFile {
-    name = "google-drive-share.desktop";
-    destination = "/share/kio/servicemenus/google-drive-share.desktop";
-    text = ''
-      [Desktop Entry]
-      Type=Service
-      MimeType=all/allfiles;inode/directory;
-      Actions=googleDriveShare;
-      X-KDE-Protocols=file
-      X-KDE-Submenu=Google Drive
-
-      [Desktop Action googleDriveShare]
-      Name=Copiar link público (expira em 1 dia)
-      Name[pt_BR]=Copiar link público (expira em 1 dia)
-      Icon=insert-link
-      Exec=${googleDriveShare}/bin/google-drive-share share %F
-    '';
-  };
+  googleDriveAction = pkgs.callPackage ../../pkgs/google-drive/google-drive-action.nix { };
 
   googleDriveBackup = pkgs.writeShellApplication {
     name = "google-drive-backup";
@@ -99,7 +82,7 @@ in
     pkgs.rclone
     googleDriveBackup
     googleDriveShare
-    googleDriveShareMenu
+    googleDriveAction
   ];
 
   # Monta o Google Drive em ~/GoogleDrive (aparece no Dolphin como "Google Drive").

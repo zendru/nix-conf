@@ -367,6 +367,13 @@ reinstalar o sistema ou perder o home, recrie (ou regenere, onde indicado):
     `~/.local/share/color-schemes/WildOSPywal.colors`.
   - `~/.config/autostart/jdsp-gui.desktop` (autostart do JamesDSP em modo
     tray, apontando para `/run/current-system/sw/bin/jamesdsp --tray`).
+  - `~/.config/pipewire/pipewire.conf.d/99-echo-cancel.conf`: WebRTC AEC em
+    `monitor.mode`, referência no monitor do sink ALSA e fonte
+    `wildos-echo-cancel-source` como microfone padrão; evita que áudio de
+    vídeos/WhatsApp volte para a chamada.
+  - Presets JamesDSP em `~/.config/jamesdsp/presets/`: `fone.conf` (música/
+    imersivo) e `fone-call.conf` (neutro para chamadas, sem convolver/HRTF).
+    `preset_rules.json` aponta para `alsa_card.pci-0000_0a_00.4` (ALC887).
 - `~/.config/kwinrulesrc`:
   - regra prioritária `Videos 100% opacos` para Haruna/mpv/VLC/Celluloid/
     Totem/SMPlayer/Kodi (`opacityactive=100`, `opacityinactive=100`);
@@ -550,7 +557,9 @@ reinstalar o sistema ou perder o home, recrie (ou regenere, onde indicado):
     rebuild.
 - **Compartilhar arquivo pelo Dolphin (link expira em 1 dia):** botão direito
   em um arquivo/pasta dentro de `~/GoogleDrive` → **Google Drive → Copiar link
-  público (expira em 1 dia)**. O `google-drive-share`
+  público (expira em 1 dia)** (plugin `KFileItemAction/Plugin`
+  `pkgs/google-drive/google-drive-action.*`, que só aparece quando todos os
+  itens selecionados estão dentro de `~/GoogleDrive`). O `google-drive-share`
   (`pkgs/google-drive/google-drive-share.py`) cria o link com `rclone link`,
   copia para a área de transferência (`wl-copy`) e registra a permissão em
   `~/.local/state/google-drive-share/links.json`; o timer
