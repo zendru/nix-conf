@@ -197,6 +197,11 @@ em `modules/desktop/umbriel.nix`).
     acompanha o accent no Rofi e na Waybar: o seletor gera
     `~/.config/wildos/dolphin-<hash>.svg` e troca a URL no CSS (o GTK guarda
     imagens CSS pelo caminho), atualizando a pasta ao mudar tema ou wallpaper.
+    O accent também é injetado em `workbench.colorCustomizations` do VSCode
+    (`~/.config/Code/User/settings.json`, preservando as demais chaves) via
+    `wildos-vscode`; o VSCode recarrega o tema ao vivo. A camada
+    `wildos-glass.css` (com os hovers do GTK3) é reinstalada do Nix Store a
+    cada tema, então continua válida independente da cor do wallpaper.
     Os ícones de terminal e de rede da Waybar também usam o accent (a rede
     desconectada continua em `@URGENT@`). O CSS já é renderizado com o ícone
     versionado gerado por `wildos-icons --dolphin`, então a pasta muda junto
@@ -325,6 +330,8 @@ No Umbriel as cores de GTK/Qt/KDE também são geradas pelo `wildos-theme`
 (pywal), veja a seção da sessão Umbriel acima.
 
 - `pkgs/gtk/wildos-glass-*.css`: camada visual sobre `adw-gtk3`.
+  No GTK3, o hover cobre botões de barra/ícone, itens de menu, abas, trilhos
+  de navegação, linhas de árvore/listas (ex.: virt-manager) e check/radio.
 - `pkgs/kde/kde-material-you-gtk.sh`: lê o JSON em
   `/tmp/kde-material-you-colors-$USER.json`, gera
   `~/.config/gtk-3.0/material-you.css`, `gtk-4.0/material-you.css`,

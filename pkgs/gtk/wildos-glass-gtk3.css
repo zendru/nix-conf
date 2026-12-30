@@ -116,6 +116,17 @@ placessidebar row:selected,
   color: @window_fg_color;
 }
 
+.sidebar row:not(:selected):hover,
+stacksidebar row:not(:selected):hover,
+placessidebar row:not(:selected):hover,
+.navigation-sidebar row:not(:selected):hover,
+treeview.view:not(:selected):hover,
+iconview:not(:selected):hover,
+list row:not(:selected):hover,
+row:not(:selected):hover {
+  background-color: alpha(@accent_color, 0.14);
+}
+
 .view,
 treeview.view,
 iconview {
@@ -169,8 +180,8 @@ button {
 }
 
 button:hover {
-  background-color: alpha(@accent_color, 0.18);
-  border-color: alpha(@accent_color, 0.35);
+  background-color: alpha(@accent_color, 0.22);
+  border-color: alpha(@accent_color, 0.45);
 }
 
 button:active,
@@ -188,8 +199,22 @@ button.image-button {
 }
 
 button.flat:hover,
-button.image-button:hover {
-  background-color: alpha(@window_fg_color, 0.08);
+button.sidebar-button:hover,
+button.image-button:hover,
+toolbar button:hover,
+toolbar toolbutton > button:hover,
+toolbutton > button:hover,
+.inline-toolbar toolbutton > button:hover,
+spinbutton button:hover {
+  background-color: alpha(@accent_color, 0.22);
+  border-color: transparent;
+  color: @accent_color;
+}
+
+checkbutton:hover,
+radiobutton:hover {
+  background-color: alpha(@accent_color, 0.10);
+  border-radius: 6px;
 }
 
 button.suggested-action,
@@ -229,6 +254,14 @@ popover row:hover,
 menu menuitem:hover,
 modelbutton:hover {
   background-color: alpha(@accent_color, 0.20);
+  border-radius: 6px;
+}
+
+menubar > menuitem:hover,
+.menubar > menuitem:hover {
+  background-color: alpha(@accent_color, 0.22);
+  color: @window_fg_color;
+  border-radius: 6px;
 }
 
 popover row:selected,
@@ -280,6 +313,18 @@ tabbar {
 
 notebook > header tab:checked {
   background-color: alpha(@accent_color, 0.22);
+}
+
+notebook > header tab:hover,
+notebook > header.top > tabs > tab:hover,
+notebook > header.bottom > tabs > tab:hover,
+tabbar tab:hover {
+  background-color: alpha(@window_fg_color, 0.08);
+}
+
+notebook > header tab:checked:hover,
+tabbar tab:checked:hover {
+  background-color: alpha(@accent_color, 0.30);
 }
 
 scrollbar slider {

@@ -113,6 +113,10 @@ if [ "$force" = 0 ] && [ "$stamp" = "$old_stamp" ] \
   && [ -r "$config_dir/gtk-4.0/material-you.css" ]; then
   wildos-icons "$(jq -r '.colors.color4' "$colors_file")"
   wildos-icon-picker refresh
+  read -r v_accent v_bg v_alt v_fg v_dim < <(
+    jq -r '[.colors.color4,.special.background,.colors.color0,.special.foreground,.colors.color8]|@tsv' "$colors_file"
+  )
+  wildos-vscode "$v_accent" "$(contrast_fg "$v_accent")" "$v_bg" "$v_alt" "$v_fg" "$v_dim"
   exit 0
 fi
 
@@ -670,3 +674,4 @@ fi
 # As cores das janelas e dos painéis têm prioridade sobre os ícones.
 wildos-icons "$accent"
 wildos-icon-picker refresh
+wildos-vscode "$accent" "$accent_fg" "$bg" "$bg_alt" "$fg" "$dim"
