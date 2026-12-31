@@ -1,33 +1,136 @@
-# Usa a API local do OpenCode, sem ler mensagens nem abrir o banco de dados.
-unavailable() {
-  jq -nc '{text:"IA · offline", class:"offline", tooltip:"OpenCode indisponível."}'
-}
-
-if ! sessions="$(timeout 5 opencode api get '/api/session?parentID=null&archived=false&limit=20&order=desc')" ||
-   ! active="$(timeout 5 opencode api get /api/session/active)"; then
-  unavailable
+if [ "${1:-}" = "menu" ]; then
+  choice="$(printf '%s\n' \
+    "󰚩  Abrir Antigravity Web" \
+    "󰅩  Abrir OpenCode Desktop" \
+    "󰖟  Abrir OpenCode Web" |
+    wildos-rofi -dmenu -i -p "Central de IA")" || exit 0
+  case "$choice" in
+    *Antigravity*) exec wildos-detach antigravity-web antigravity-web-open ;;
+    *"OpenCode Desktop"*) exec wildos-detach opencode opencode-desktop ;;
+    *"OpenCode Web"*) exec wildos-detach opencode-web xdg-open http://127.0.0.1:4096 ;;
+  esac
   exit 0
 fi
 
-jq -nc --argjson sessions "$sessions" --argjson active "$active" '
-  ($sessions.data | sort_by(.time.updated) | reverse) as $recent |
-  ([$recent[] | select($active.data[.id] != null)][0] // $recent[0]) as $s |
-  if $s == null then
-    {text:"IA · pronta", class:"idle", tooltip:"Nenhuma sessão recente."}
+# 1. OpenCode status
+oc_ok=0
+oc_state="offline"
+oc_class="offline"
+oc_model="OpenCode"
+oc_tip="OpenCode: offline"
+oc_updated=0
+
+if sessions="$(timeout 4 opencode api get '/api/session?parentID=null&archived=false&limit=20&order=desc' 2>/dev/null)" &&
+   active="$(timeout 4 opencode api get /api/session/active 2>/dev/null)"; then
+  oc_ok=1
+  eval "$(jq -nr --argjson sessions "$sessions" --argjson active "$active" '
+    ($sessions.data | sort_by(.time.updated) | reverse) as $recent |
+    ([$recent[] | select($active.data[.id] != null)][0] // $recent[0]) as $s |
+    if $s == null then
+      "oc_state=\"pronta\"\noc_class=\"idle\"\noc_model=\"OpenCode\"\noc_updated=0\noc_tip=\"OpenCode: nenhuma sessão recente\""
+    else
+      (if $active.data[$s.id] then ["trabalhando", "running"]
+       elif $s.outcome == "succeeded" then ["concluído", "done"]
+       elif $s.outcome == "failed" then ["falhou", "failed"]
+       elif $s.outcome == "interrupted" then ["interrompido", "idle"]
+       else ["em espera", "idle"] end) as $st |
+      ($s.model.id // "OpenCode" | split("/") | last | sub("^gpt-"; "GPT-")
+        | sub("-astra$"; " Astra") | sub("-codex$"; " Codex")
+        | if length > 19 then .[:18] + "…" else . end) as $m |
+      ([
+        "OpenCode · \($st[0])",
+        "  Sessão: \($s.title // "Sem título")",
+        "  Modelo: \([$s.model.providerID, ($s.model.id // "?"), $s.model.variant] | map(select(. != null and . != "")) | join(" · "))",
+        "  Tokens: \($s.tokens.input // 0) in / \($s.tokens.output // 0) out (US$ \((($s.cost // 0) * 100 | round) / 100))"
+      ] | join("\n")) as $tip |
+      "oc_state=\($st[0] | @sh)\noc_class=\($st[1] | @sh)\noc_model=\($m | @sh)\noc_updated=\($s.time.updated // 0)\noc_tip=\($tip | @sh)"
+    end' 2>/dev/null || true)"
+fi
+
+# 2. Antigravity status
+ag_active=0
+ag_state="offline"
+ag_class="offline"
+ag_title=""
+ag_updated=0
+ag_tip="Antigravity: offline"
+
+if systemctl --user is-active --quiet antigravity-web.service 2>/dev/null; then
+  ag_state="pronta"
+  ag_class="idle"
+  ag_tip="Antigravity · pronto (http://localhost:4400)"
+
+  if agy_out="$(timeout 4 agy conversations list 2>/dev/null)"; then
+    ag_line="$(printf '%s\n' "$agy_out" | awk '
+      /^[0-9a-f]{8}-[0-9a-f]{4}-/ {
+        id=$1; dt=""; st=""; title="";
+        for (i=2; i<=NF; i++) {
+          if ($i ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) {
+            dt=$i " " $(i+1);
+            st=$(i+2);
+            for (j=i+3; j<=NF; j++) title = title (title=="" ? "" : " ") $j;
+            break;
+          }
+        }
+        print dt "|" st "|" title;
+      }' | sort -r | head -n 1)"
+
+    if [ -n "$ag_line" ]; then
+      ag_dt="${ag_line%%|*}"
+      rest="${ag_line#*|}"
+      ag_st="${rest%%|*}"
+      ag_title="${rest#*|}"
+      ag_updated="$(date -d "$ag_dt" +%s 2>/dev/null || echo 0)"
+      ag_updated=$((ag_updated * 1000))
+      case "$ag_st" in
+        running|working|busy|active)
+          ag_active=1
+          ag_state="trabalhando"
+          ag_class="running"
+          ;;
+        failed|error)
+          ag_state="falhou"
+          ag_class="failed"
+          ;;
+        *)
+          ag_state="pronta"
+          ag_class="idle"
+          ;;
+      esac
+      ag_tip="$(printf 'Antigravity · %s\n  Conversa: %s (%s)' "$ag_state" "${ag_title:-Sem título}" "$ag_dt")"
+    fi
+  fi
+fi
+
+# 3. Combine both into one unified pill
+text="IA · offline"
+cls="offline"
+
+if [ "$oc_class" = "running" ] && [ "$ag_active" -eq 1 ]; then
+  text="IA · OpenCode + Antigravity"
+  cls="running"
+elif [ "$ag_active" -eq 1 ]; then
+  text="Antigravity · trabalhando"
+  cls="running"
+elif [ "$oc_class" = "running" ]; then
+  text="${oc_model} · trabalhando"
+  cls="running"
+elif [ "$oc_ok" -eq 1 ] && [ "$ag_class" != "offline" ]; then
+  if [ "$ag_updated" -gt "$oc_updated" ]; then
+    text="Antigravity · ${ag_state}"
+    cls="$ag_class"
   else
-    (if $active.data[$s.id] then ["trabalhando", "running"]
-     elif $s.outcome == "succeeded" then ["concluído", "done"]
-     elif $s.outcome == "failed" then ["falhou", "failed"]
-     elif $s.outcome == "interrupted" then ["interrompido", "idle"]
-     else ["em espera", "idle"] end) as $state |
-    ($s.model.id // "IA" | split("/") | last | sub("^gpt-"; "GPT-")
-      | sub("-astra$"; " Astra") | sub("-codex$"; " Codex")
-      | if length > 21 then .[:20] + "…" else . end) as $model |
-    {text:("\($model) · \($state[0])" | @html), class:$state[1],
-     tooltip:([($s.title // "OpenCode"),
-       ([$s.model.providerID, ($s.model.id // "Modelo não informado"), $s.model.variant]
-         | map(select(. != null and . != "")) | join(" · ")),
-       "Entrada: \($s.tokens.input // 0) tokens",
-       "Saída: \($s.tokens.output // 0) tokens",
-       "Custo estimado da sessão: US$ \((($s.cost // 0) * 100 | round) / 100)"] | join("\n") | @html)}
-  end' || unavailable
+    text="${oc_model} · ${oc_state}"
+    cls="$oc_class"
+  fi
+elif [ "$oc_ok" -eq 1 ]; then
+  text="${oc_model} · ${oc_state}"
+  cls="$oc_class"
+elif [ "$ag_class" != "offline" ]; then
+  text="Antigravity · ${ag_state}"
+  cls="$ag_class"
+fi
+
+tooltip="$(printf '%s\n\n%s\n\nClique: abrir Central de IA' "$oc_tip" "$ag_tip")"
+jq -nc --arg text "$text" --arg cls "$cls" --arg tip "$tooltip" \
+  '{text:($text | @html), class:$cls, tooltip:($tip | @html)}'

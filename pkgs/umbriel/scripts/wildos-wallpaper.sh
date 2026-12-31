@@ -1,5 +1,5 @@
-# Aplica o wallpaper atual com transição suave via `awww` (sucessor do swww),
-# mantendo fallback para `swaybg` caso o daemon não esteja disponível.
+# Aplica o wallpaper atual com transição fade suave via `awww`,
+# mantendo fallback instantâneo para `swaybg`.
 wall=""
 state_dir="${XDG_CONFIG_HOME:-$HOME/.config}/wildos"
 if [ -r "$state_dir/wallpaper" ]; then
@@ -7,12 +7,11 @@ if [ -r "$state_dir/wallpaper" ]; then
 fi
 
 stop_swaybg() {
+  pgrep -x 'swaybg|\.swaybg-wrapped' >/dev/null 2>&1 || return 0
   pkill -x swaybg 2>/dev/null || true
   pkill -x '.swaybg-wrapped' 2>/dev/null || true
-  for _ in $(seq 1 20); do
-    if ! pgrep -x swaybg >/dev/null 2>&1 && ! pgrep -x '.swaybg-wrapped' >/dev/null 2>&1; then
-      return 0
-    fi
+  for _ in $(seq 1 10); do
+    pgrep -x 'swaybg|\.swaybg-wrapped' >/dev/null 2>&1 || return 0
     sleep 0.05
   done
   pkill -KILL -x swaybg 2>/dev/null || true
@@ -31,19 +30,27 @@ if command -v awww >/dev/null 2>&1 && [ -r "$wall" ]; then
   if awww query >/dev/null 2>&1; then
     stop_swaybg
     if awww img "$wall" \
-      --transition-type grow \
-      --transition-duration 0.9 \
-      --transition-fps 75 \
-      --transition-pos "0.5,0.5" >/dev/null 2>&1; then
+      --transition-type fade \
+      --transition-duration 0.35 \
+      --transition-fps 75 >/dev/null 2>&1; then
       exit 0
     fi
   fi
 fi
 
 # Fallback: swaybg
-stop_swaybg
+old_pids="$(pgrep -x 'swaybg|\.swaybg-wrapped' 2>/dev/null || true)"
 if [ -r "$wall" ]; then
-  exec swaybg -m fill -i "$wall"
+  swaybg -m fill -i "$wall" >/dev/null 2>&1 &
 else
-  exec swaybg -c '#0e1116'
+  swaybg -c '#0e1116' >/dev/null 2>&1 &
 fi
+new_pid=$!
+if [ -n "$old_pids" ]; then
+  sleep 0.2
+  for pid in $old_pids; do
+    [ "$pid" = "$new_pid" ] && continue
+    kill "$pid" 2>/dev/null || true
+  done
+fi
+wait "$new_pid"

@@ -1,11 +1,10 @@
 * {
-  font-family: "JetBrainsMono Nerd Font Propo", "Noto Sans", sans-serif;
+  font-family: "Noto Sans", "JetBrainsMono Nerd Font Propo", sans-serif;
   font-size: 13px;
 }
 
 /* O tema base do GTK/SwayNC desenha uma borda de 1px ao redor da janela de
-   notificações flutuantes (linha branca no topo/left/right). As janelas de
-   notificação/blank devem ser totalmente transparentes. */
+   notificações flutuantes. As janelas de notificação/blank devem ser transparentes. */
 notificationwindow, blankwindow {
   background: transparent;
   background-color: transparent;
@@ -27,18 +26,30 @@ notificationwindow, blankwindow {
   --bg-selected: @ACCENT@;
   --border-radius: 18px;
   --notification-icon-size: 44px;
-  --notification-app-icon-size: 22px;
-  --notification-group-icon-size: 22px;
-  --font-size-body: 13px;
+  --notification-app-icon-size: 20px;
+  --notification-group-icon-size: 20px;
+  --font-size-body: 12.5px;
   --font-size-summary: 13px;
 }
 
 .control-center {
-  background: @BG@;
+  background: @BG_ALT_TRANS@;
   border: 1px solid @ACCENT_BORDER@;
   border-radius: 24px;
-  padding: 16px;
+  padding: 12px;
   box-shadow: none;
+}
+
+.control-center scrollbar,
+.control-center scrollbar trough,
+.control-center scrollbar slider {
+  background: transparent;
+  border: none;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
 }
 
 .control-center .control-center-list {
@@ -47,21 +58,26 @@ notificationwindow, blankwindow {
 
 .control-center .control-center-list-placeholder {
   color: @FG_MUTED@;
-  padding: 18px;
+  padding: 20px;
+  font-size: 12.5px;
 }
 
 .floating-notifications .notification,
 .control-center .control-center-list .notification,
 .notification-row .notification-background .notification {
-  background: @BG@;
-  border: 1px solid @ACCENT_BORDER@;
+  background: @BG_ALT_TRANS@;
+  border: 1px solid @ACCENT_BORDER_SOFT@;
   border-radius: 18px;
   color: @FG@;
   box-shadow: none;
 }
 
+.floating-notifications .notification {
+  border-color: @ACCENT_BORDER@;
+}
+
 .floating-notifications .notification-background .notification {
-  margin: 8px 16px;
+  margin: 8px 14px;
 }
 
 .notification-group,
@@ -77,52 +93,65 @@ notificationwindow, blankwindow {
 }
 
 .notification-row .notification-background {
-  padding: 6px 0;
+  padding: 4px 0;
 }
 
 .notification-row .notification-background .notification:hover {
-  background: @BG@;
+  border-color: @ACCENT_BORDER@;
 }
 
 .notification-row .notification-background .notification .notification-default-action {
-  padding: 10px 12px;
+  padding: 11px 13px;
   border-radius: 18px;
+  color: @FG@;
+  background: transparent;
+}
+
+.notification-row .notification-background .notification .notification-default-action:hover,
+.control-center .control-center-list .notification .notification-default-action:hover {
+  background: transparent;
 }
 
 .notification-row .notification-background .notification .notification-default-action .notification-content .image {
   -gtk-icon-size: 44px;
   border-radius: 12px;
-  margin: 2px 10px 2px 0;
+  margin: 2px 12px 2px 0;
   color: @ACCENT@;
 }
 
 .notification-row .notification-background .notification .notification-default-action .notification-content .app-icon {
-  -gtk-icon-size: 22px;
+  -gtk-icon-size: 20px;
   margin: 0 8px 0 0;
 }
 
 .notification-row .notification-background .notification .notification-default-action .notification-content .text-box .app-name {
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   color: @ACCENT@;
 }
 
 .notification-row .notification-background .notification .notification-default-action .notification-content .text-box .time {
   font-size: 11px;
   font-weight: 500;
-  color: @FG_MUTED@;
-  margin-right: 22px;
+  color: @FG_DIM@;
+  margin-right: 24px;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .text-box .summary {
+  font-size: 13px;
+  font-weight: 700;
+  color: @FG@;
 }
 
 .notification-row .notification-background .notification .notification-default-action .notification-content .text-box .body {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 400;
   color: @FG_MUTED@;
 }
 
 .notification-row .notification-background .notification .notification-default-action .notification-content .body-image {
   border-radius: 12px;
-  margin-top: 6px;
+  margin-top: 8px;
   background: transparent;
 }
 
@@ -147,34 +176,8 @@ notificationwindow, blankwindow {
   min-height: 8px;
 }
 
-.notification-row .notification-background .notification .notification-default-action .notification-content .text-box .summary {
-  font-size: 13px;
-  font-weight: 600;
-  color: @FG@;
-}
-
 .notification-row .notification-background .notification.critical {
   border-color: @URGENT@;
-}
-
-.notification-row .notification-background .notification .notification-default-action,
-.control-center .control-center-list .notification .notification-default-action {
-  color: @FG@;
-  background: transparent;
-}
-
-.notification-row .notification-background .notification .notification-default-action:hover,
-.control-center .control-center-list .notification .notification-default-action:hover {
-  background: transparent;
-}
-
-.notification-row .notification-background .notification .notification-content .text-box .summary {
-  color: @FG@;
-  font-weight: 600;
-}
-
-.notification-row .notification-background .notification .notification-content .text-box .body {
-  color: @FG_MUTED@;
 }
 
 .close-button {
@@ -193,27 +196,28 @@ notificationwindow, blankwindow {
 
 .floating-notifications .close-button {
   margin-top: 14px;
-  margin-right: 22px;
+  margin-right: 20px;
 }
 
 .floating-notifications .notification-row .notification-background .notification .notification-default-action {
   padding-right: 36px;
 }
 
+/* ── Widgets da Central ── */
 .widget {
-  margin: 6px 4px;
+  margin: 4px 2px;
 }
 
 .widget-title {
-  padding: 4px 0 2px 0;
+  padding: 2px 2px 6px 2px;
 }
 
 .widget-title > label {
   color: @FG@;
-  font-size: 15px;
-  font-weight: 600;
-  min-height: 24px;
-  padding: 3px 0;
+  font-size: 16px;
+  font-weight: 700;
+  min-height: 26px;
+  padding: 2px 0;
 }
 
 .widget-title > button {
@@ -221,7 +225,10 @@ notificationwindow, blankwindow {
   color: @ACCENT@;
   border: 1px solid @ACCENT_BORDER@;
   border-radius: 999px;
-  padding: 4px 12px;
+  padding: 4px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  transition: all 150ms ease;
 }
 
 .widget-title > button:hover {
@@ -230,8 +237,17 @@ notificationwindow, blankwindow {
   border-color: @ACCENT@;
 }
 
+.widget-dnd {
+  background: @CARD_BG@;
+  border: 1px solid @ACCENT_BORDER_SOFT@;
+  border-radius: 14px;
+  padding: 6px 12px;
+}
+
 .widget-dnd label {
   color: @FG@;
+  font-weight: 600;
+  font-size: 13px;
 }
 
 .widget-dnd switch {
@@ -251,17 +267,25 @@ notificationwindow, blankwindow {
 .widget-mpris {
   background: @CARD_BG@;
   border: 1px solid @ACCENT_BORDER_SOFT@;
-  border-radius: 16px;
+  border-radius: 18px;
   padding: 8px;
 }
 
 .widget-mpris .widget-mpris-title {
   color: @FG@;
-  font-weight: 600;
+  font-weight: 700;
+  font-size: 13.5px;
 }
 
 .widget-mpris .widget-mpris-subtitle {
   color: @FG_MUTED@;
+  font-size: 12px;
+}
+
+.widget-mpris .widget-mpris-overlay button,
+.widget-mpris > box > button {
+  border-radius: 999px;
+  transition: all 150ms ease;
 }
 
 .widget-mpris .widget-mpris-overlay button:hover,
@@ -275,16 +299,37 @@ notificationwindow, blankwindow {
   background: @CARD_BG@;
   border: 1px solid @ACCENT_BORDER_SOFT@;
   border-radius: 16px;
-  padding: 8px 12px;
+  padding: 6px 12px;
 }
 
 .widget-volume > box > label,
 .widget-slider label {
-  min-width: 76px;
+  min-width: 74px;
+  font-weight: 600;
+  font-size: 12.5px;
+  color: @FG@;
 }
 
-.widget-slider {
-  padding-right: 48px;
+.widget-volume scale trough,
+.widget-slider scale trough {
+  background: @BG_HOVER@;
+  min-height: 7px;
+  border-radius: 999px;
+}
+
+.widget-volume scale highlight,
+.widget-slider scale highlight {
+  background: @ACCENT@;
+  border-radius: 999px;
+}
+
+.widget-volume scale slider,
+.widget-slider scale slider {
+  background: @FG@;
+  border: 2px solid @ACCENT@;
+  min-width: 15px;
+  min-height: 15px;
+  border-radius: 999px;
 }
 
 .widget-volume row image {
@@ -293,20 +338,10 @@ notificationwindow, blankwindow {
   color: @ACCENT@;
 }
 
-.widget-volume scale highlight,
-.widget-slider scale highlight {
-  background: @ACCENT@;
-}
-
-.widget-volume scale trough,
-.widget-slider scale trough {
-  background: @BG_HOVER@;
-}
-
 .per-app-volume {
   background: transparent;
   color: @FG@;
-  margin: 4px 0 0;
+  margin: 6px 0 0;
 }
 
 .widget-volume row {
@@ -316,11 +351,9 @@ notificationwindow, blankwindow {
 
 .widget-buttons-grid {
   background: transparent;
-  padding: 2px;
+  padding: 2px 0;
 }
 
-/* O tema GTK (libadwaita) pinta o flowboxchild no hover com raio 9px,
-   criando um retângulo quadrado atrás da pill. Zeramos isso. */
 .widget-buttons-grid flowbox {
   background: transparent;
   padding: 0;
@@ -328,8 +361,8 @@ notificationwindow, blankwindow {
 
 .widget-buttons-grid flowboxchild {
   background: transparent;
-  border-radius: 999px;
-  padding: 3px 2px;
+  border-radius: 16px;
+  padding: 3px;
   margin: 0;
   outline: none;
 }
@@ -347,14 +380,16 @@ notificationwindow, blankwindow {
 .widget-buttons-grid flowboxchild > button {
   background: @CARD_BG@;
   border: 1px solid @ACCENT_BORDER_SOFT@;
-  border-radius: 999px;
+  border-radius: 16px;
   color: @FG@;
-  padding: 6px 12px;
-  min-height: 34px;
-  min-width: 150px;
-  font-size: 13px;
-  font-weight: 500;
+  padding: 5px 8px;
+  min-height: 32px;
+  min-width: 108px;
+  font-family: "Noto Sans", "JetBrainsMono Nerd Font Propo", sans-serif;
+  font-size: 12px;
+  font-weight: 600;
   outline: none;
+  transition: all 150ms ease;
 }
 
 .widget-buttons-grid flowboxchild > button:hover {
@@ -392,6 +427,6 @@ notificationwindow, blankwindow {
 .widget-calendar {
   background: @BG_ALT_TRANS@;
   border: 1px solid @BORDER@;
-  border-radius: 14px;
+  border-radius: 16px;
   color: @FG@;
 }

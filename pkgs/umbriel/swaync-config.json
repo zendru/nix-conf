@@ -8,8 +8,8 @@
   "layer-shell": true,
   "layer-shell-cover-screen": true,
   "cssPriority": "user",
-  "control-center-margin-top": 18,
-  "control-center-margin-bottom": 18,
+  "control-center-margin-top": 12,
+  "control-center-margin-bottom": 12,
   "control-center-margin-right": 18,
   "control-center-margin-left": 18,
   "notification-2fa-action": true,
@@ -19,10 +19,10 @@
   "timeout": 6,
   "timeout-low": 4,
   "timeout-critical": 0,
-  "fit-to-screen": false,
+  "fit-to-screen": true,
   "relative-timestamps": true,
-  "control-center-width": 410,
-  "control-center-height": 780,
+  "control-center-width": 420,
+  "control-center-height": 960,
   "notification-window-width": 420,
   "keyboard-shortcuts": true,
   "notification-grouping": false,
@@ -79,60 +79,60 @@
       "cmd_setter": "LC_ALL=C wpctl set-volume @DEFAULT_AUDIO_SOURCE@ $value% && if [ $value -gt 0 ]; then wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0; fi"
     },
     "buttons-grid": {
-      "buttons-per-row": 2,
+      "buttons-per-row": 3,
       "actions": [
         {
-          "label": "󰂯  Bluetooth",
+          "label": "󰂯 Bluetooth",
           "type": "toggle",
           "active": false,
           "command": "wildos-bluetooth toggle",
           "update-command": "wildos-bluetooth status"
         },
         {
-          "label": "󰖔  Luz noturna",
+          "label": "󰖔 Luz noturna",
           "type": "toggle",
           "active": false,
           "command": "wildos-nightlight toggle",
           "update-command": "wildos-nightlight status"
         },
         {
-          "label": "󰸉  Wallpaper",
+          "label": "󰸉 Wallpaper",
           "command": "swaync-client -cp; wildos-detach wallpaper-pick wildos-wallpaper-pick"
         },
         {
-          "label": "󰉏  Ícones",
+          "label": "󰉏 Ícones",
           "command": "swaync-client -cp; wildos-detach icon-picker wildos-icon-picker"
         },
         {
-          "label": "󰄀  Captura",
+          "label": "󰄀 Captura",
           "command": "swaync-client -cp; wildos-detach screenshot wildos-screenshot region"
         },
         {
-          "label": "󰈊  Pegar cor",
+          "label": "󰈊 Pegar cor",
           "command": "swaync-client -cp; wildos-detach colorpicker wildos-colorpicker"
         },
         {
-          "label": "󰅩  OpenCode",
+          "label": "󰅩 OpenCode",
           "command": "swaync-client -cp; wildos-detach opencode opencode-desktop"
         },
         {
-          "label": "󰚩  Antigravity",
+          "label": "󰚩 Antigravity",
           "command": "swaync-client -cp; wildos-detach antigravity-web antigravity-web-open"
         },
         {
-          "label": "󰍽  Atalhos",
+          "label": "󰍽 Atalhos",
           "command": "swaync-client -cp; umbriel msg cheatsheet-toggle"
         },
         {
-          "label": "󰕰  Espaços",
+          "label": "󰕰 Espaços",
           "command": "swaync-client -cp; umbriel msg overview-open"
         },
         {
-          "label": "󰕾  Mixer",
+          "label": "󰕾 Mixer",
           "command": "swaync-client -cp; wildos-detach mixer pavucontrol"
         },
         {
-          "label": "󰐥  Desligar",
+          "label": "󰐥 Desligar",
           "command": "swaync-client -cp; wildos-detach power-menu wildos-power-menu"
         }
       ]

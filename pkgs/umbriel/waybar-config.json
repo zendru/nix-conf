@@ -2,35 +2,53 @@
   "layer": "top",
   "position": "top",
   "reload_style_on_change": true,
-  "height": 36,
-  "spacing": 2,
-  "margin-top": 4,
-  "margin-left": 6,
-  "margin-right": 6,
+  "height": 34,
+  "spacing": 6,
+  "margin-top": 6,
+  "margin-left": 8,
+  "margin-right": 8,
   "modules-left": [
     "umbriel/workspaces",
-    "custom/launcher",
-    "custom/terminal",
-    "custom/files",
-    "custom/system"
+    "group/dock"
   ],
   "modules-center": [
     "custom/media",
-    "umbriel/window",
-    "clock"
+    "clock",
+    "umbriel/window"
   ],
   "modules-right": [
-    "custom/opencode",
-    "custom/perf",
-    "gamemode",
-    "pulseaudio",
-    "network",
-    "custom/clipboard",
-    "idle_inhibitor",
+    "group/activity",
+    "group/controls",
     "tray",
-    "custom/recording",
     "custom/notification"
   ],
+  "group/dock": {
+    "orientation": "horizontal",
+    "modules": [
+      "custom/launcher",
+      "custom/terminal",
+      "custom/files",
+      "custom/system"
+    ]
+  },
+  "group/activity": {
+    "orientation": "horizontal",
+    "modules": [
+      "custom/opencode",
+      "custom/perf",
+      "gamemode",
+      "custom/recording"
+    ]
+  },
+  "group/controls": {
+    "orientation": "horizontal",
+    "modules": [
+      "pulseaudio",
+      "network",
+      "custom/clipboard",
+      "idle_inhibitor"
+    ]
+  },
   "umbriel/workspaces": {
     "disable-scroll": true,
     "all-outputs": false,
@@ -38,9 +56,9 @@
   },
   "umbriel/window": {
     "format": "{title}",
-    "max-length": 34,
+    "max-length": 28,
     "icon": true,
-    "icon-size": 16,
+    "icon-size": 15,
     "separate-outputs": true,
     "show-empty": false,
     "rewrite": {
@@ -62,11 +80,17 @@
     "tooltip": false,
     "on-click": "dolphin"
   },
+  "custom/system": {
+    "format": "󰄨",
+    "tooltip-format": "Sistema · CPU · GPU · RAM · Discos",
+    "on-click": "wildos-detach system-panel wildos-panel system"
+  },
   "custom/media": {
     "exec": "wildos-media",
     "interval": 2,
     "return-type": "json",
     "format": "{}",
+    "max-length": 30,
     "on-click": "wildos-media toggle",
     "on-click-right": "wildos-media next",
     "on-scroll-up": "wildos-media previous",
@@ -74,8 +98,9 @@
   },
   "custom/opencode": {
     "exec": "wildos-opencode",
-    "interval": 15,
-    "return-type": "json"
+    "interval": 5,
+    "return-type": "json",
+    "on-click": "wildos-opencode menu"
   },
   "custom/perf": {
     "exec": "wildos-perf status",
@@ -94,11 +119,6 @@
     "use-icon": false,
     "hide-not-running": true,
     "tooltip-format": "GameMode ativo ({count})"
-  },
-  "custom/system": {
-    "format": "󰄨  Sistema",
-    "tooltip-format": "CPU · GPU · RAM · Discos",
-    "on-click": "wildos-detach system-panel wildos-panel system"
   },
   "pulseaudio": {
     "format": "{icon} {volume}%",
@@ -136,7 +156,7 @@
     "show-passive-items": true
   },
   "clock": {
-    "format": "󰃰 {:%H:%M · %d/%m}",
+    "format": "󰃰  {:%H:%M  ·  %d/%m}",
     "tooltip-format": "<tt><small>{calendar}</small></tt>",
     "calendar": {
       "mode": "month",

@@ -12,7 +12,7 @@ configuration {
     display-combi: "󰍉  Buscar";
     case-sensitive: false;
     sort: true;
-    scroll-method: 1;
+    scroll-method: 0;
 }
 
 @theme "/etc/xdg/rofi/wildos.rasi"

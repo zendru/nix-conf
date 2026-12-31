@@ -1,6 +1,6 @@
 # Apps Qt abertos pelo rofi usam a paleta própria do Umbriel.
 export QT_QPA_PLATFORMTHEME=umbriel
-args=(-config /etc/xdg/rofi/config.rasi -hover-select)
+args=(-config /etc/xdg/rofi/config.rasi)
 state="${XDG_CONFIG_HOME:-$HOME/.config}/wildos/icon-theme"
 if [ -r "$state" ] && read -r icons < "$state" && [ -n "$icons" ]; then
   args+=(-icon-theme "$icons")

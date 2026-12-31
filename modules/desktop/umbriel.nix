@@ -151,9 +151,15 @@ let
   ];
 
   wildosOpencode = mkTool "wildos-opencode" [
+    pkgs.antigravity-cli
     pkgs.coreutils
+    pkgs.gawk
     pkgs.jq
     pkgs.opencode
+    pkgs.systemd
+    pkgs.xdg-utils
+    wildosDetach
+    wildosRofi
   ];
 
   wildosOsd = mkTool "wildos-osd" [
@@ -562,6 +568,7 @@ in
 
   systemd.user.services.awww = {
     description = "awww wallpaper daemon (Wild OS)";
+    path = [ pkgs.awww ];
     partOf = [ "graphical-session.target" ];
     after = [ "graphical-session.target" ];
     unitConfig.ConditionEnvironment = [

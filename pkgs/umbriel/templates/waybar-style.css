@@ -5,11 +5,15 @@
   min-height: 0;
 }
 
-window#waybar {
-  background: @BG_TRANS@;
+window#waybar,
+window#waybar.background,
+window#waybar > .background {
+  background: transparent;
+  background-color: transparent;
+  background-image: none;
+  border: none;
+  box-shadow: none;
   color: @FG@;
-  border: 1px solid @ACCENT_BORDER_SOFT@;
-  border-radius: 14px;
 }
 
 window#waybar.hidden {
@@ -17,9 +21,9 @@ window#waybar.hidden {
 }
 
 tooltip.background {
-  background: @BG@;
+  background: @BG_ALT_TRANS@;
   border: 1px solid @ACCENT_BORDER@;
-  border-radius: 12px;
+  border-radius: 14px;
   box-shadow: none;
 }
 
@@ -32,7 +36,8 @@ tooltip decoration {
 
 tooltip label {
   color: @FG@;
-  padding: 5px 7px;
+  padding: 6px 9px;
+  font-family: "Noto Sans", "JetBrainsMono Nerd Font Propo", sans-serif;
   font-size: 12px;
 }
 
@@ -40,18 +45,18 @@ tooltip label {
 #tray menu {
   background: @BG_ALT_TRANS@;
   border: 1px solid @ACCENT_BORDER@;
-  border-radius: 20px;
+  border-radius: 18px;
   padding: 8px;
   margin: 0;
   color: @FG@;
-  font-family: "JetBrainsMono Nerd Font Propo", "Noto Sans", sans-serif;
-  font-size: 12px;
+  font-family: "Noto Sans", "JetBrainsMono Nerd Font Propo", sans-serif;
+  font-size: 12.5px;
 }
 
 #tray menu menuitem {
   background: transparent;
   color: @FG@;
-  border-radius: 12px;
+  border-radius: 10px;
   padding: 6px 12px;
   min-height: 22px;
 }
@@ -82,20 +87,38 @@ window.popup {
   border: none;
 }
 
-.modules-left,
-.modules-center,
-.modules-right {
-  padding: 0 4px;
+/* ── Ilhas flutuantes (floating pills) ── */
+#workspaces,
+#dock,
+#activity,
+#controls,
+#clock,
+#custom-media,
+#window,
+#tray,
+#custom-notification {
+  background: @BG_TRANS@;
+  border: 1px solid @ACCENT_BORDER_SOFT@;
+  border-radius: 999px;
+  min-height: 30px;
+  padding: 0 6px;
+}
+
+/* Workspaces com pílula expansiva no workspace ativo */
+#workspaces {
+  padding: 2px 5px;
 }
 
 #workspaces button {
-  min-height: 18px;
-  padding: 0 6px;
-  margin: 4px 1px;
+  min-height: 22px;
+  min-width: 22px;
+  padding: 0 7px;
+  margin: 2px 2px;
   border-radius: 999px;
-  color: @FG@;
+  color: @FG_MUTED@;
   background: transparent;
-  transition: all 150ms ease;
+  font-weight: 500;
+  transition: all 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 #workspaces button:hover {
@@ -107,74 +130,48 @@ window.popup {
 #workspaces button.active {
   background: @ACCENT@;
   color: @ACCENT_FG@;
-  font-weight: 600;
+  font-weight: 700;
+  padding: 0 13px;
 }
 
 #workspaces button.urgent {
   background: @URGENT@;
   color: @ACCENT_FG@;
+  font-weight: 700;
 }
 
-#window,
-#clock,
-#custom-system,
-#pulseaudio,
-#network,
-#idle_inhibitor,
-#custom-clipboard,
-#tray,
-#custom-media,
-#custom-opencode,
-#custom-perf,
-#gamemode,
+/* Dock à esquerda */
+#dock {
+  padding: 0 5px;
+}
+
 #custom-launcher,
 #custom-terminal,
 #custom-files,
-#custom-recording,
-#custom-notification {
+#custom-system {
+  min-width: 26px;
   min-height: 24px;
-  padding: 0 9px;
-  margin: 3px 2px;
+  padding: 0 4px;
+  margin: 3px 1px;
   border-radius: 999px;
-  background: @MODULE_BG@;
-  color: @FG@;
-}
-
-#window {
-  color: @FG@;
-  font-weight: 500;
-}
-
-window#waybar.empty #window,
-#window.empty {
-  background: transparent;
-  padding: 0;
-  margin: 0;
-  min-width: 0;
-  min-height: 0;
-  border: none;
-}
-
-#custom-launcher,
-#custom-terminal,
-#custom-files {
-  min-width: 24px;
-  padding: 0;
   font-size: 14px;
+  color: @ACCENT@;
+  background: transparent;
+  transition: all 150ms ease;
 }
 
 #custom-launcher label,
 #custom-terminal label,
-#custom-files label {
+#custom-files label,
+#custom-system label {
   padding: 0;
   margin: 0;
 }
 
-#custom-launcher {
-  color: @ACCENT@;
-}
-
-#custom-terminal {
+#custom-launcher:hover,
+#custom-terminal:hover,
+#custom-system:hover {
+  background: @ACCENT_SOFT@;
   color: @ACCENT@;
 }
 
@@ -183,36 +180,84 @@ window#waybar.empty #window,
   background-image: url("@DOLPHIN_ICON@");
   background-repeat: no-repeat;
   background-position: center;
-  background-size: 18px 18px;
+  background-size: 17px 17px;
 }
 
-#gamemode {
-  background: @URGENT_TRANS@;
-  color: @URGENT@;
+#custom-files:hover {
+  background-color: @ACCENT_SOFT@;
+}
+
+/* Centro: mídia, relógio principal e título da janela */
+#clock {
+  color: @FG@;
+  font-weight: 700;
+  padding: 0 14px;
+  border-color: @ACCENT_BORDER@;
+  transition: all 150ms ease;
+}
+
+#clock:hover {
+  background: @BG_ALT_TRANS@;
+  border-color: @ACCENT@;
 }
 
 #custom-media {
   color: @ACCENT@;
+  padding: 0 12px;
+  font-family: "Noto Sans", "JetBrainsMono Nerd Font Propo", sans-serif;
+  font-weight: 500;
+  transition: all 150ms ease;
+}
+
+#custom-media:hover {
+  background: @ACCENT_SOFT@;
+  border-color: @ACCENT_BORDER@;
 }
 
 #custom-media.paused {
   color: @FG_DIM@;
-  background: @MODULE_BG@;
 }
 
 #custom-media.stopped {
   background: transparent;
+  border: none;
   padding: 0;
   margin: 0;
+  min-width: 0;
 }
 
-#custom-clipboard {
-  color: @ACCENT@;
+#window {
+  color: @FG_MUTED@;
+  font-family: "Noto Sans", "JetBrainsMono Nerd Font Propo", sans-serif;
+  font-weight: 500;
+  padding: 0 12px;
+}
+
+window#waybar.empty #window,
+#window.empty {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+/* Direita: grupo de atividade */
+#activity {
+  padding: 0 6px;
+}
+
+#custom-opencode,
+#custom-perf,
+#gamemode,
+#custom-recording {
+  min-height: 22px;
   padding: 0 8px;
-}
-
-#custom-clipboard.empty {
-  color: @ACCENT@;
+  margin: 3px 2px;
+  border-radius: 999px;
+  background: transparent;
+  color: @FG@;
+  transition: all 150ms ease;
 }
 
 #custom-opencode.running {
@@ -230,6 +275,7 @@ window#waybar.empty #window,
 #custom-perf.performance {
   background: @URGENT_TRANS@;
   color: @URGENT@;
+  font-weight: 600;
 }
 
 #custom-perf.balanced {
@@ -242,57 +288,9 @@ window#waybar.empty #window,
   color: @GREEN@;
 }
 
-#custom-system {
-  color: @ACCENT@;
-  background: @ACCENT_SOFT@;
-}
-
-#custom-system:hover,
-#network:hover,
-#custom-clipboard:hover,
-#idle_inhibitor:hover {
-  color: @ACCENT_FG@;
-  background: @ACCENT@;
-}
-
-#pulseaudio {
-  color: @ACCENT@;
-}
-
-#pulseaudio.muted {
-  color: @MUTED@;
-}
-
-#network {
-  color: @ACCENT@;
-}
-
-#network.disconnected {
+#gamemode {
+  background: @URGENT_TRANS@;
   color: @URGENT@;
-}
-
-#idle_inhibitor {
-  min-height: 18px;
-  padding: 0 6px;
-  margin: 4px 2px;
-  color: @ACCENT@;
-}
-
-#idle_inhibitor.activated {
-  background: @ACCENT@;
-  color: @ACCENT_FG@;
-}
-
-#tray {
-  padding: 0 6px;
-}
-
-#tray > .passive {
-  -gtk-icon-effect: dim;
-}
-
-#clock {
-  color: @FG@;
   font-weight: 600;
 }
 
@@ -316,16 +314,77 @@ window#waybar.empty #window,
   to { opacity: 0.55; }
 }
 
-#custom-notification {
-  color: @ACCENT@;
+/* Direita: grupo de controles rápidos */
+#controls {
+  padding: 0 4px;
+}
+
+#pulseaudio,
+#network,
+#custom-clipboard,
+#idle_inhibitor {
+  min-height: 24px;
   padding: 0 8px;
+  margin: 3px 1px;
+  border-radius: 999px;
+  color: @ACCENT@;
+  background: transparent;
+  transition: all 150ms ease;
+}
+
+#pulseaudio:hover,
+#network:hover,
+#custom-clipboard:hover,
+#idle_inhibitor:hover {
+  background: @ACCENT_SOFT@;
+  color: @ACCENT@;
+}
+
+#pulseaudio.muted {
+  color: @MUTED@;
+}
+
+#network.disconnected {
+  color: @URGENT@;
+}
+
+#custom-clipboard.empty {
+  color: @FG_MUTED@;
+}
+
+#idle_inhibitor.activated {
+  background: @ACCENT@;
+  color: @ACCENT_FG@;
+}
+
+/* Bandeja */
+#tray {
+  padding: 0 10px;
+}
+
+#tray > .passive {
+  -gtk-icon-effect: dim;
+}
+
+/* Botão de notificações / central (âncora na direita) */
+#custom-notification {
+  background: @BG_TRANS@;
+  border-color: @ACCENT_BORDER@;
+  color: @ACCENT@;
+  padding: 0 12px;
+  font-weight: 600;
+  transition: all 150ms ease;
 }
 
 #custom-notification:hover {
-  background: @ACCENT_SOFT@;
+  background: @ACCENT@;
+  border-color: @ACCENT@;
+  color: @ACCENT_FG@;
 }
 
 #custom-notification.dnd-none,
 #custom-notification.dnd-notification {
+  background: @BG_TRANS@;
+  border-color: @BORDER@;
   color: @FG_DIM@;
 }
