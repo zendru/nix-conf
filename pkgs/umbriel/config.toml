@@ -90,9 +90,9 @@ softness = 10
 offset_x = 2
 offset_y = 2
 
-# Só a RX 7600 no sistema: o único monitor é HDMI-A-1 (1920x1080@75).
-[output."HDMI-A-1"]
-mode = "1920x1080@75"
+# TV MLT na RX 5500 XT, à esquerda.
+[output."Wanlida Group Co., Ltd. MLT TL001 0x00000001"]
+mode = "1920x1080@60"
 # Permite scanout direto quando o jogo em tela cheia e o driver aceitam.
 # Este monitor não anuncia Adaptive-Sync e a saída mantém o VSync.
 direct_scanout = true
@@ -101,6 +101,14 @@ tearing = false
 position = [0, 0]
 scale = 1.0
 focus_at_startup = true
+workspaces = "dynamic"
+min_workspaces = 5
+
+# Monitor Stargate na RX 7600, à direita. Usa a identificação do monitor
+# para manter os 75 Hz mesmo se o número da porta HDMI mudar.
+[output."Stargate Technology 0x2400 0x00000001"]
+mode = "1920x1080@75"
+position = [1920, 0]
 workspaces = "dynamic"
 min_workspaces = 5
 

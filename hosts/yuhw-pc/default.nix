@@ -75,6 +75,7 @@ in
     ../../modules/apps/nix-updater.nix
     ../../modules/apps/nix-package-browser.nix
     ../../modules/apps/google-drive.nix
+    ../../modules/apps/ia-local.nix
     inputs.nix-cachyos-eac.nixosModules.default
   ];
 
@@ -400,8 +401,7 @@ in
     remmina
     obs-studio
     jamesdsp
-    zapzap
-    megasync
+    zapfast
     gearlever
     qbittorrent
     localsend
@@ -487,20 +487,8 @@ in
     };
   };
 
-  # O unit gerencia o MEGA nas duas sessões, inclusive se o app gravar um
-  # atalho próprio em ~/.config/autostart.
+  # Impede que atalhos antigos iniciem o MEGA após a migração para o Drive.
   systemd.user.services."app-megasync@autostart".enable = false;
-  systemd.user.services.megasync = {
-    description = "MEGAsync";
-    wantedBy = [ "graphical-session.target" ];
-    partOf = [ "graphical-session.target" ];
-    after = [ "graphical-session.target" ];
-    serviceConfig = {
-      ExecStart = "${pkgs.megasync}/bin/megasync";
-      Restart = "on-failure";
-      RestartSec = 5;
-    };
-  };
 
   # Virtualização e containers
   virtualisation = {

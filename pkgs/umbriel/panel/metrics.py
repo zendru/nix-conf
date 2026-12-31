@@ -1,4 +1,6 @@
 """Amostras locais, coletadas somente enquanto o painel está aberto."""
+from collections import defaultdict
+from os import getuid
 from pathlib import Path
 from time import monotonic
 
@@ -66,14 +68,85 @@ def volumes():
         yield part.mountpoint, disk.name, kind, read(disk / "device/model", disk.name)
 
 
+class Graphics:
+    def __init__(self):
+        self.devices = {}
+        for path in sorted(Path("/sys/class/drm").glob("card[0-9]*/device/gpu_busy_percent")):
+            device = path.parent.resolve()
+            name = {
+                "0x7340": "AMD Radeon RX 5500 XT",
+                "0x7480": "AMD Radeon RX 7600",
+            }.get(read(device / "device"), f"GPU {device.name}")
+            self.devices[device.name] = (device, name, next(device.glob("hwmon/*"), None))
+        self.previous = {}
+        self.last_sample = None
+
+    def usage(self):
+        return {key: number(device / "gpu_busy_percent")
+                for key, (device, _, _) in self.devices.items()}
+
+    def processes(self):
+        if not self.devices:
+            return {}
+        now = monotonic()
+        elapsed = now - self.last_sample if self.last_sample is not None else None
+        clients = {}
+        totals = defaultdict(lambda: [0, 0])
+        for process in psutil.process_iter(["uids"]):
+            if process.info["uids"] is None or process.info["uids"].real != getuid():
+                continue
+            proc = Path("/proc") / str(process.pid)
+            for fd in (proc / "fdinfo").glob("*"):
+                fields = dict(line.split(":\t", 1) for line in read(fd).splitlines() if ":\t" in line)
+                device, client = fields.get("drm-pdev"), fields.get("drm-client-id")
+                if device not in self.devices or client is None or (device, client) in clients:
+                    continue
+                engines = {key: int(value.split()[0]) for key, value in fields.items()
+                           if key.startswith("drm-engine-") and value.endswith(" ns")
+                           and value.split()[0].isdigit()}
+                previous = self.previous.get((device, client), {})
+                clients[device, client] = engines
+                # Usa o motor mais ocupado para não somar motores que rodam em paralelo.
+                delta = max((value - previous[key] for key, value in engines.items() if key in previous), default=0)
+                memory = fields.get("drm-resident-vram", fields.get("drm-memory-vram", "0 KiB")).split()
+                busy, vram = totals[device, process.pid]
+                if len(memory) == 2 and memory[0].isdigit() and memory[1] == "KiB":
+                    vram += int(memory[0]) * 1024
+                totals[device, process.pid] = (busy + max(0, delta), vram)
+        self.previous, self.last_sample = clients, now
+
+        rows = defaultdict(list)
+        for (device, pid), (busy, vram) in totals.items():
+            if busy or vram:
+                name = read(Path("/proc") / str(pid) / "comm", str(pid)).removeprefix(".")
+                usage = f"{min(100, busy / (elapsed * 1e7)):.1f}% · " if elapsed else ""
+                rows[device].append((busy, vram, (f"{name} [{pid}]", usage + unit(vram, "MiB", 1024**2))))
+        return {device: [row for _, _, row in sorted(items, reverse=True)[:3]]
+                for device, items in rows.items()}
+
+    def details(self, key, processes):
+        device, name, hw = self.devices[key]
+        used = number(device / "mem_info_vram_used")
+        total = number(device / "mem_info_vram_total")
+
+        def sensor(name):
+            return number(hw / name) if hw else None
+
+        return name, [
+            ("VRAM", f"{unit(used, 'MiB', 1024**2)} / {gib(total)}"),
+            ("Temperatura / hotspot", f"{unit(sensor('temp1_input'), '°C', 1000)} / {unit(sensor('temp2_input'), '°C', 1000)}"),
+            ("Frequência / potência", f"{unit(sensor('freq1_input'), 'MHz', 10**6)} / {unit(sensor('power1_average'), 'W', 10**6, 1)}"),
+            ("Ventoinha", unit(sensor("fan1_input"), "RPM")),
+            *(processes or [("Apps nesta GPU", "Sem atividade detectada")]),
+        ]
+
+
 class System:
     def __init__(self):
         self.cpu = next((line.split(":", 1)[1].strip() for line in
                          read(Path("/proc/cpuinfo")).splitlines() if line.startswith("model name")), "CPU")
         self.sensor = next((p.parent / "temp1_input" for p in Path("/sys/class/hwmon").glob("*/name")
                             if read(p) in ("k10temp", "coretemp")), None)
-        self.gpu = next((p.parent for p in Path("/sys/class/drm").glob("card*/device/gpu_busy_percent")), None)
-        self.hw = next(self.gpu.glob("hwmon/*"), None) if self.gpu else None
         self.rates = Rates()
         self.disks = list(volumes())
         psutil.cpu_percent(percpu=True)
@@ -91,30 +164,12 @@ class System:
             ("Núcleos / threads", f"{psutil.cpu_count(logical=False)} / {psutil.cpu_count()}"),
             ("Processos", str(len(psutil.pids()))),
         ])
-        gpu = self.graphics()
         m, swap = psutil.virtual_memory(), psutil.swap_memory()
         ram = (m.percent, f"Memória  ·  {gib(m.total)}", [
             ("Em uso", gib(m.total - m.available)), ("Disponível", gib(m.available)),
             ("Cache", gib(m.cached)), ("Swap", f"{gib(swap.used)} / {gib(swap.total)}"),
         ])
-        return {"CPU": cpu, "GPU": gpu, "RAM": ram, "Discos": self.storage()}
-
-    def graphics(self):
-        if not self.gpu:
-            return None, "GPU sem telemetria disponível", []
-        def sensor(name):
-            return number(self.hw / name) if self.hw else None
-
-        name = "AMD Radeon RX 7600" if read(self.gpu / "device") == "0x7480" else "GPU AMD"
-        used = number(self.gpu / "mem_info_vram_used")
-        total = number(self.gpu / "mem_info_vram_total")
-        return number(self.gpu / "gpu_busy_percent"), name, [
-            ("Temperatura / hotspot", f"{unit(sensor('temp1_input'), '°C', 1000)} / {unit(sensor('temp2_input'), '°C', 1000)}"),
-            ("VRAM", f"{gib(used)} / {gib(total)}"),
-            ("Frequência", unit(sensor("freq1_input"), "MHz", 10**6)),
-            ("Potência", unit(sensor("power1_average"), "W", 10**6, 1)),
-            ("Ventoinha", unit(sensor("fan1_input"), "RPM")),
-        ]
+        return {"CPU": cpu, "RAM": ram, "Discos": self.storage()}
 
     def storage(self):
         io = psutil.disk_io_counters(perdisk=True) or {}

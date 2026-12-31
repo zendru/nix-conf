@@ -12,13 +12,13 @@ if ! flock -n 9; then
   exit 0
 fi
 
-dir="${1:-$HOME/MEGA/Wallpapers}"
+dir="${1:-$HOME/GoogleDrive/Wallpapers}"
 if [ ! -d "$dir" ]; then
   dir="$HOME/Pictures"
 fi
 if [ ! -d "$dir" ]; then
   notify-send -a "Papel de parede" -i "dialog-error" \
-    "Pasta de wallpapers não encontrada" "Crie ~/MEGA/Wallpapers ou passe a pasta como argumento."
+    "Pasta de wallpapers não encontrada" "Crie ~/GoogleDrive/Wallpapers ou passe a pasta como argumento."
   exit 1
 fi
 

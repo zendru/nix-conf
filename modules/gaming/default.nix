@@ -129,7 +129,7 @@ let
       file="$dir/$(date +%Y-%m-%d_%H-%M-%S).mp4"
       # AAC + CFR 60 fps em MP4: o áudio Opus e o VFR a 75 fps do padrão do
       # gpu-screen-recorder não são aceitos pelo transcodificador do WhatsApp
-      # Web no ZapZap ("formato incompatível"). H.264/AAC CFR 60 é compatível.
+      # Web ("formato incompatível"). H.264/AAC CFR 60 é compatível.
       # O socket IPC permite parar e esperar o arquivo terminar de ser salvo.
       nohup gpu-screen-recorder \
         -w screen \
