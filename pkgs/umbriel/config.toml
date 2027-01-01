@@ -28,6 +28,8 @@ attach_modal_dialogs = true
 xwayland_primary_output = "HDMI-A-1"
 
 [environment]
+DRI_PRIME = "pci-0000_0a_00_0"
+MESA_VK_DEVICE_SELECT = "1002:7480!"
 GTK_THEME = "wildos-glass-dark"
 QT_QPA_PLATFORMTHEME = "umbriel"
 QT_QPA_PLATFORM = "wayland;xcb"
@@ -135,6 +137,8 @@ min_workspaces = 5
 "Mod+E" = { action = "spawn dolphin", repeat = false }
 "Mod+B" = { action = "spawn google-chrome-stable", repeat = false }
 "Mod+Shift+G" = { action = "spawn antigravity-web-open", repeat = false }
+"Mod+Alt+A" = { action = "spawn wildos-airi toggle", repeat = false }
+"Mod+Alt+M" = { action = "spawn wildos-airi move-monitor", repeat = false }
 "Mod+Shift+C" = { action = "spawn wildos-colorpicker", repeat = false }
 "Mod+Shift+O" = { action = "spawn wildos-ocr", repeat = false }
 "Mod+Alt+C" = { action = "spawn wildos-calc", repeat = false }
@@ -179,6 +183,9 @@ min_workspaces = 5
 "Mod+BracketRight" = "output-focus-right"
 "Mod+Shift+BracketLeft" = "column-move-to-output-left"
 "Mod+Shift+BracketRight" = "column-move-to-output-right"
+"Mod+Shift+M" = { action = "window-move-to-output-next", repeat = false }
+"Mod+Ctrl+Left" = { action = "window-move-to-output-left", repeat = false }
+"Mod+Ctrl+Right" = { action = "window-move-to-output-right", repeat = false }
 
 "Mod+T" = { action = "window-toggle-floating", repeat = false }
 "Mod+Shift+T" = { action = "window-focus-switch-floating", repeat = false }
@@ -214,19 +221,16 @@ min_workspaces = 5
 "Mod+3" = "workspace-switch --index 3"
 "Mod+4" = "workspace-switch --index 4"
 "Mod+5" = "workspace-switch --index 5"
-"Mod+6" = "workspace-switch --index 6"
-"Mod+7" = "workspace-switch --index 7"
-"Mod+8" = "workspace-switch --index 8"
-"Mod+9" = "workspace-switch --index 9"
 "Mod+Shift+1" = "window-move-to-workspace --index 1"
 "Mod+Shift+2" = "window-move-to-workspace --index 2"
 "Mod+Shift+3" = "window-move-to-workspace --index 3"
 "Mod+Shift+4" = "window-move-to-workspace --index 4"
 "Mod+Shift+5" = "window-move-to-workspace --index 5"
-"Mod+Shift+6" = "window-move-to-workspace --index 6"
-"Mod+Shift+7" = "window-move-to-workspace --index 7"
-"Mod+Shift+8" = "window-move-to-workspace --index 8"
-"Mod+Shift+9" = "window-move-to-workspace --index 9"
+"Mod+Alt+1" = { action = "spawn wildos-move-ws-other 1", repeat = false }
+"Mod+Alt+2" = { action = "spawn wildos-move-ws-other 2", repeat = false }
+"Mod+Alt+3" = { action = "spawn wildos-move-ws-other 3", repeat = false }
+"Mod+Alt+4" = { action = "spawn wildos-move-ws-other 4", repeat = false }
+"Mod+Alt+5" = { action = "spawn wildos-move-ws-other 5", repeat = false }
 "Mod+Shift+Space" = { action = "window-move-to-scratchpad", repeat = false }
 "Mod+Space" = "scratchpad-toggle"
 "Mod+Ctrl+Space" = { action = "window-restore-from-scratchpad", repeat = false }
@@ -277,6 +281,40 @@ default_position = { x = 20, y = 20, anchor = "bottom_right" }
 [[window_rule]]
 match.app_id = "^steam_app_.*$"
 confine_pointer = true
+
+[[window_rule]]
+match.app_id = "^ai-moeru-airi$"
+default_floating = true
+border_width = 0
+shadow = false
+blur = false
+opacity = 1.0
+
+[[window_rule]]
+match.app_id = "^ai-moeru-airi$"
+match.title = "^AIRI$"
+default_floating = true
+default_floating_size_px = { width = 420, height = 620 }
+default_position = { anchor = "bottom_right", x = 20, y = 20 }
+
+[[window_rule]]
+match.app_id = "^ai-moeru-airi$"
+match.title = "^Chat$"
+default_floating = true
+default_floating_size_px = { width = 460, height = 620 }
+default_position = { anchor = "bottom_right", x = 456, y = 20 }
+
+[[window_rule]]
+match.app_id = "^ai-moeru-airi$"
+match.title = "^Settings$"
+default_floating = true
+default_floating_size_px = { width = 880, height = 780 }
+
+[[window_rule]]
+match.app_id = "^ai-moeru-airi$"
+match.title = "^Inlay$"
+default_floating = true
+default_position = { anchor = "bottom", x = 0, y = 104 }
 
 # Sem blur/sombra retangular atrás das ilhas flutuantes da Waybar
 [[layer_rule]]

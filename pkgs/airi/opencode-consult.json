@@ -1,0 +1,23 @@
+{
+  "agents": {
+    "airi-consult": {
+      "mode": "primary",
+      "system": "Você orienta a AIRI em português brasileiro. Responda em até três frases. Baseie-se somente na descrição recebida e sugira uma checagem que a AIRI possa fazer com suas ferramentas de visão. Não presuma sucesso, não repita a ação e não execute tarefas. Se não houver como verificar sem interferir no usuário, diga isso.",
+      "steps": 2,
+      "permissions": [{ "action": "*", "resource": "*", "effect": "deny" }]
+    }
+  },
+  "providers": {
+    "airi-local": {
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "http://127.0.0.1:17866/v1", "timeout": 20000 },
+      "models": {
+        "qwen-vl": {
+          "modelID": "qwen3-vl-4b",
+          "capabilities": { "tools": false },
+          "limit": { "context": 40960, "output": 384 }
+        }
+      }
+    }
+  }
+}

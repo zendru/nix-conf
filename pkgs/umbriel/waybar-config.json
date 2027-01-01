@@ -28,7 +28,8 @@
       "custom/launcher",
       "custom/terminal",
       "custom/files",
-      "custom/system"
+      "custom/system",
+      "custom/airi"
     ]
   },
   "group/activity": {
@@ -85,6 +86,13 @@
     "tooltip-format": "Sistema · CPU · GPU · RAM · Discos",
     "on-click": "wildos-detach system-panel wildos-panel system"
   },
+  "custom/airi": {
+    "format": "󱚣",
+    "tooltip-format": "AIRI · Super + Alt + A\nClique: mostrar ou esconder personagem + chat\nMeio: realinhar janelas · Direito: fechar AIRI",
+    "on-click": "wildos-detach airi wildos-airi toggle",
+    "on-click-middle": "wildos-airi layout",
+    "on-click-right": "wildos-airi close"
+  },
   "custom/media": {
     "exec": "wildos-media",
     "interval": 2,
@@ -131,8 +139,9 @@
       ]
     },
     "scroll-step": 5,
-    "tooltip-format": "{desc}\nClique: silenciar ou ativar a saída",
-    "on-click": "wildos-osd vol-mute"
+    "tooltip-format": "{desc}\nClique: painel de áudio (saída, entrada e apps)\nDireito: silenciar saída · Roda: volume",
+    "on-click": "wildos-detach audio-panel wildos-panel audio",
+    "on-click-right": "wildos-osd vol-mute"
   },
   "network": {
     "format-wifi": "󰤨",

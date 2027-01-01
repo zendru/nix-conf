@@ -138,6 +138,12 @@ let
       cp *.py *.css "$out/share/wildos/"
       cat > "$out/bin/wildos-panel" <<EOF
       #!${pkgs.runtimeShell}
+      export PATH="${
+        lib.makeBinPath [
+          pkgs.pipewire
+          pkgs.wireplumber
+        ]
+      }:\$PATH"
       exec ${panelPython}/bin/python3 "$out/share/wildos/main.py" "\$@"
       EOF
       chmod +x "$out/bin/wildos-panel"
@@ -148,6 +154,15 @@ let
     pkgs.coreutils
     pkgs.jq
     pkgs.playerctl
+  ];
+
+  airi = pkgs.callPackage ../../pkgs/airi/airi.nix { };
+
+  wildosAiri = mkTool "wildos-airi" [
+    airi
+    pkgs.curl
+    pkgs.jq
+    pkgs.umbriel
   ];
 
   wildosOpencode = mkTool "wildos-opencode" [
@@ -196,6 +211,11 @@ let
     runtimeEnv.GSETTINGS_SCHEMA_DIR = "${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}/glib-2.0/schemas";
     text = builtins.readFile (umbrielDir + "/scripts/wildos-icon-picker.sh");
   };
+
+  wildosMoveWsOther = mkTool "wildos-move-ws-other" [
+    pkgs.jq
+    pkgs.umbriel
+  ];
 
   wildosPowerMenu = mkTool "wildos-power-menu" [
     pkgs.coreutils
@@ -270,6 +290,7 @@ let
   wildosWallpaper = mkTool "wildos-wallpaper" [
     pkgs.awww
     pkgs.coreutils
+    pkgs.diffutils
     pkgs.gnused
     pkgs.procps
     pkgs.swaybg
@@ -447,7 +468,7 @@ in
     };
   };
 
-  # Sunshine e MEGA precisam encontrar o watcher já no início. Ele fica
+  # Sunshine precisa encontrar o watcher já no início. Ele fica
   # fora da Waybar para sobreviver a recargas da barra.
   systemd.user.services.umbriel-tray-watcher = {
     description = "Start the Umbriel StatusNotifier watcher";
@@ -461,10 +482,6 @@ in
     };
   };
   systemd.user.services.sunshine = {
-    wants = [ "umbriel-tray-watcher.service" ];
-    after = [ "umbriel-tray-watcher.service" ];
-  };
-  systemd.user.services.megasync = {
     wants = [ "umbriel-tray-watcher.service" ];
     after = [ "umbriel-tray-watcher.service" ];
   };
@@ -484,15 +501,48 @@ in
     "org.freedesktop.impl.portal.Secret" = [ "kwallet" ];
   };
 
-  # Só existe a RX 7600: deixa o wlroots/umbrielfx detectarem a GPU sozinhos,
-  # sem forçar WLR_DRM_DEVICES/WLR_RENDER_DRM_DEVICE (os caminhos by-path
-  # mudam quando a topologia PCI muda).
+  # Symlinks estáveis por ID PCI para nunca depender de cardN/renderDN:
+  # RX 7600 (1002:7480, 0a:00.0) e RX 5500 XT (1002:7340, 07:00.0).
+  # Tudo no Umbriel renderiza por padrão na RX 7600; apps que quiser rodar
+  # na RX 5500 XT são definidos manualmente (ex.: gpu-launcher / ia-local).
+  services.udev.extraRules = ''
+    SUBSYSTEM=="drm", KERNEL=="card*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7480", SYMLINK+="dri/rx7600"
+    SUBSYSTEM=="drm", KERNEL=="card*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7340", SYMLINK+="dri/rx5500"
+    SUBSYSTEM=="drm", KERNEL=="renderD*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7480", SYMLINK+="dri/rx7600-render"
+    SUBSYSTEM=="drm", KERNEL=="renderD*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7340", SYMLINK+="dri/rx5500-render"
+  '';
+
   systemd.user.services.umbriel.environment = {
+    DRI_PRIME = "pci-0000_0a_00_0";
+    MESA_VK_DEVICE_SELECT = "1002:7480!";
     XCURSOR_THEME = "breeze_cursors";
     XCURSOR_SIZE = "24";
     GTK_THEME = "wildos-glass-dark";
     QT_QPA_PLATFORMTHEME = "umbriel";
   };
+  # Define WLR_DRM_DEVICES / WLR_RENDER_DRM_DEVICE no próprio ExecStart (antes
+  # do `exec umbriel`), evitando corrida do systemd e funcionando tanto com
+  # 2 GPUs quanto só com a RX 7600 (ou outra GPU no futuro).
+  systemd.user.services.umbriel.serviceConfig.ExecStart =
+    let
+      umbrielLaunch = pkgs.writeShellScript "wildos-umbriel-launch" ''
+        if [ -e /dev/dri/rx7600 ]; then
+          if [ -e /dev/dri/rx5500 ]; then
+            export WLR_DRM_DEVICES="/dev/dri/rx7600:/dev/dri/rx5500"
+          else
+            export WLR_DRM_DEVICES="/dev/dri/rx7600"
+          fi
+        fi
+        if [ -e /dev/dri/rx7600-render ]; then
+          export WLR_RENDER_DRM_DEVICE="/dev/dri/rx7600-render"
+        fi
+        exec ${pkgs.umbriel}/bin/umbriel
+      '';
+    in
+    lib.mkForce [
+      ""
+      "${umbrielLaunch}"
+    ];
   # Isola o kded6 dentro da sessão Umbriel (para o watcher SNI/Dolphin não
   # carregar gtkconfig nem plasma_accentcolor_service) e remove kdedefaults
   # herdado de eventual login anterior no Plasma.
@@ -521,6 +571,8 @@ in
         "QT_QUICK_CONTROLS_STYLE"
         "QT_QPA_PLATFORM"
         "_JAVA_AWT_WM_NONREPARENTING"
+        "DRI_PRIME"
+        "MESA_VK_DEVICE_SELECT"
       ];
     in
     pkgs.writeShellScript "umbriel-clear-theme-environment" ''
@@ -608,10 +660,12 @@ in
     '';
 
     # Desativa módulos exclusivos do Plasma no kded6 apenas durante o Umbriel.
-    "xdg/wildos/umbriel-kde/kded5rc".text =
-      lib.concatMapStrings (module: "[Module-${module}]\nautoload=false\n") kdedBlockedModules;
-    "xdg/wildos/umbriel-kde/kded6rc".text =
-      lib.concatMapStrings (module: "[Module-${module}]\nautoload=false\n") kdedBlockedModules;
+    "xdg/wildos/umbriel-kde/kded5rc".text = lib.concatMapStrings (
+      module: "[Module-${module}]\nautoload=false\n"
+    ) kdedBlockedModules;
+    "xdg/wildos/umbriel-kde/kded6rc".text = lib.concatMapStrings (
+      module: "[Module-${module}]\nautoload=false\n"
+    ) kdedBlockedModules;
 
     # Templates usados pelo wildos-theme para gerar as cores do wallpaper.
     "xdg/wildos/waybar-style.css.in".source = umbrielTemplates + "/waybar-style.css";
@@ -661,10 +715,12 @@ in
     wildosSwaync
     wildosPanel
     wildosMedia
+    wildosAiri
     wildosOpencode
     wildosOsd
     wildosPerf
     wildosIconPicker
+    wildosMoveWsOther
     wildosPowerMenu
     wildosClipboard
     wildosClipboardStatus

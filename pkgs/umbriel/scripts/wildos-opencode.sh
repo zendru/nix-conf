@@ -1,13 +1,27 @@
+cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/wildos"
+usage_cache="$cache_dir/agy-usage.cache"
+
+refresh_usage() {
+  local raw
+  mkdir -p "$cache_dir"
+  if raw="$(timeout 10 agy usage 2>/dev/null | awk -F'\t' '$1=="Gemini Models" || $1=="Claude and GPT models"')" && [ -n "$raw" ]; then
+    printf '%s\n' "$raw" > "$usage_cache.tmp"
+    mv -f "$usage_cache.tmp" "$usage_cache"
+  fi
+}
+
 if [ "${1:-}" = "menu" ]; then
   choice="$(printf '%s\n' \
     "󰚩  Abrir Antigravity Web" \
     "󰅩  Abrir OpenCode Desktop" \
-    "󰖟  Abrir OpenCode Web" |
+    "󰖟  Abrir OpenCode Web" \
+    "󰓅  Atualizar cota do Antigravity" |
     wildos-rofi -dmenu -i -p "Central de IA")" || exit 0
   case "$choice" in
-    *Antigravity*) exec wildos-detach antigravity-web antigravity-web-open ;;
+    *Antigravity*Web*) exec wildos-detach antigravity-web antigravity-web-open ;;
     *"OpenCode Desktop"*) exec wildos-detach opencode opencode-desktop ;;
     *"OpenCode Web"*) exec wildos-detach opencode-web xdg-open http://127.0.0.1:4096 ;;
+    *Atualizar*) refresh_usage ;;
   esac
   exit 0
 fi
@@ -102,32 +116,69 @@ if systemctl --user is-active --quiet antigravity-web.service 2>/dev/null; then
   fi
 fi
 
+# 2b. Antigravity quota (cacheado por 5 min para não pesar no poll da Waybar)
+ag_quota_badge=""
+ag_quota_tip=""
+if [ "$ag_class" != "offline" ]; then
+  now_ts="$(date +%s)"
+  cache_mtime="$(stat -c %Y "$usage_cache" 2>/dev/null || echo 0)"
+  if [ ! -s "$usage_cache" ] || [ $((now_ts - cache_mtime)) -ge 300 ]; then
+    refresh_usage
+  fi
+  if [ -s "$usage_cache" ]; then
+    g_week="$(awk -F'\t' '$1=="Gemini Models" && $2=="Weekly Limit Remaining" {print $3}' "$usage_cache" | head -n 1)"
+    g_week_iso="$(awk -F'\t' '$1=="Gemini Models" && $2=="Weekly Limit Remaining" {print $4}' "$usage_cache" | head -n 1)"
+    g_5h="$(awk -F'\t' '$1=="Gemini Models" && $2=="Five Hour Limit Remaining" {print $3}' "$usage_cache" | head -n 1)"
+    g_5h_iso="$(awk -F'\t' '$1=="Gemini Models" && $2=="Five Hour Limit Remaining" {print $4}' "$usage_cache" | head -n 1)"
+    c_week="$(awk -F'\t' '$1=="Claude and GPT models" && $2=="Weekly Limit Remaining" {print $3}' "$usage_cache" | head -n 1)"
+    c_5h="$(awk -F'\t' '$1=="Claude and GPT models" && $2=="Five Hour Limit Remaining" {print $3}' "$usage_cache" | head -n 1)"
+
+    g_5h_rst=""
+    g_week_rst=""
+    [ -n "$g_5h_iso" ] && g_5h_rst="$(date -d "$g_5h_iso" '+%H:%M' 2>/dev/null || printf '%s' "$g_5h_iso")"
+    [ -n "$g_week_iso" ] && g_week_rst="$(date -d "$g_week_iso" '+%d/%m %H:%M' 2>/dev/null || printf '%s' "$g_week_iso")"
+
+    if [ -n "$g_5h" ]; then
+      ag_quota_badge=" · ${g_5h}"
+    elif [ -n "$g_week" ]; then
+      ag_quota_badge=" · ${g_week}"
+    fi
+    ag_quota_tip="$(printf '  Cota Gemini: %s (5h) · %s (sem.)' "${g_5h:-?}" "${g_week:-?}")"
+    [ -n "$g_5h_rst" ] && ag_quota_tip+="$(printf '\n  Renova 5h: %s' "$g_5h_rst")"
+    [ -n "$g_week_rst" ] && ag_quota_tip+="$(printf '\n  Renova sem.: %s' "$g_week_rst")"
+    if [ -n "$c_5h" ] || [ -n "$c_week" ]; then
+      ag_quota_tip+="$(printf '\n  Claude/GPT: %s (5h) · %s (sem.)' "${c_5h:-?}" "${c_week:-?}")"
+    fi
+    ag_tip+="$(printf '\n%s' "$ag_quota_tip")"
+  fi
+fi
+
 # 3. Combine both into one unified pill
 text="IA · offline"
 cls="offline"
 
 if [ "$oc_class" = "running" ] && [ "$ag_active" -eq 1 ]; then
-  text="IA · OpenCode + Antigravity"
+  text="IA · OpenCode + Antigravity${ag_quota_badge}"
   cls="running"
 elif [ "$ag_active" -eq 1 ]; then
-  text="Antigravity · trabalhando"
+  text="Antigravity · trabalhando${ag_quota_badge}"
   cls="running"
 elif [ "$oc_class" = "running" ]; then
-  text="${oc_model} · trabalhando"
+  text="${oc_model} · trabalhando${ag_quota_badge}"
   cls="running"
 elif [ "$oc_ok" -eq 1 ] && [ "$ag_class" != "offline" ]; then
   if [ "$ag_updated" -gt "$oc_updated" ]; then
-    text="Antigravity · ${ag_state}"
+    text="Antigravity · ${ag_state}${ag_quota_badge}"
     cls="$ag_class"
   else
-    text="${oc_model} · ${oc_state}"
+    text="${oc_model} · ${oc_state}${ag_quota_badge}"
     cls="$oc_class"
   fi
 elif [ "$oc_ok" -eq 1 ]; then
   text="${oc_model} · ${oc_state}"
   cls="$oc_class"
 elif [ "$ag_class" != "offline" ]; then
-  text="Antigravity · ${ag_state}"
+  text="Antigravity · ${ag_state}${ag_quota_badge}"
   cls="$ag_class"
 fi
 

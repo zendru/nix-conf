@@ -267,9 +267,13 @@ alternar no mesmo usuário, encerre a sessão atual e escolha a outra no SDDM.
     antes da Waybar, MEGAsync e Sunshine. Assim o registro sobrevive à
     recarga da barra e os apps conseguem criar seus ícones no boot.
     Itens passivos, como o KDE Connect desconectado, continuam visíveis
-    com o ícone atenuado. O MEGA inicia pelo unit `megasync.service`.
+    com o ícone atenuado. O MEGA está desativado após a migração para o Drive.
     O script também salva e recupera itens ausentes via `busctl` se o
     responsável pelo registro mudar. Evite desativar o watcher no `kded5rc`.
+  - `pkgs/waybar/tray-registration-race.patch` conecta os sinais SNI antes
+    de registrar o host e busca uma lista atualizada depois da resposta.
+    Evita perder apps (como Sunshine) registrados entre a criação do proxy
+    e a conclusão do registro; recarregar a barra apenas mascarava a corrida.
   - Umbriel usa `QT_QPA_PLATFORMTHEME=umbriel`, a paleta própria em
     `~/.config/umbriel/qt-palette.ini` e o unit Polkit GTK. Não altera
     `kdeglobals`, não injeta diretórios XDG temporários nem usa hooks de
@@ -364,9 +368,27 @@ alternar no mesmo usuário, encerre a sessão atual e escolha a outra no SDDM.
 - `waybar`: aplica `pkgs/waybar/tray-menu-below-bar.patch`, que ancora o menu
   da bandeja (SNI) na borda inferior da barra em vez do ponteiro. Compila só a
   Waybar (pacote pequeno); se um update do nixpkgs mexer em
-  `src/modules/sni/item.cpp`, ajuste/remova o patch.
+  `src/modules/sni/item.cpp`, ajuste/remova o patch. O patch
+  `tray-registration-race.patch` também altera `sni/host.cpp` e `host.hpp`.
 - Se o nixpkgs corrigir upstream ou mudar esses arquivos, o `postPatch` pode
   falhar. É só remover o override correspondente ou ajustar o patch.
+
+### Realtek: caixinha traseira e fone frontal independentes
+
+- O firmware `indep_hp=yes` mantém os PCMs 0 (caixinha) e 2 (fone)
+  separados no perfil Pro Audio. Não depender de `card2`: localizar pelo
+  PCI `0000:0c:00.4`.
+- A regra udev inicializa o mixer; `wildos-realtek-audio.service` de usuário
+  aguarda a placa e os dois sinks no login, reaplica o desmute depois da
+  inicialização dos perfis e seleciona a caixinha como padrão. Mantém os
+  volumes salvos e não altera o microfone padrão.
+- No ALSA, `Front` é a saída **traseira**, e `Headphone` é o fone frontal.
+  Conferir `Front` mesmo quando o sink do PipeWire não estiver mudo.
+- Nomes e prioridades estão declarados em
+  `services.pipewire.wireplumber.extraConfig."54-realtek-independent"`.
+- Diagnóstico após boot:
+  `journalctl --user -b -u wildos-realtek-audio.service` e
+  `systemctl --user status wildos-realtek-audio.service`.
 
 ### Tema GTK / Material You do Plasma
 
@@ -666,3 +688,15 @@ nixfmt --check modules/desktop/kde.nix modules/boot/eac.nix modules/boot/vfio.ni
 # Aplicar mudanças de KWin sem reboot (o binário em execução só muda em login/reboot)
 qdbus org.kde.KWin /KWin reconfigure
 ```
+
+---
+
+### AIRI (Iru) — Assistente local com voz e MCP
+
+Configuração declarativa em `modules/apps/airi.nix` e `pkgs/airi/`:
+
+- **App (`pkgs/airi/airi.nix` + `customize.py`)**: AppImage do AIRI 0.17.2 com customização do canal bilíngue (`PT-BR § JP` na fala) e posicionamento no monitor esquerdo (`wildos-airi`, atalho `Mod+Alt+A` e botões na Waybar).
+- **Voz local (`airi-voice.service`, `127.0.0.1:17864`)**: servidor HTTP multi-thread (`pkgs/airi/voice-server.py` + `voice-kokoro.py`) usando Kokoro ONNX (`pf_dora.bin` PT-BR + `jf_alpha.bin` JP), EQ via `ffmpeg-headless` e STT via `whisper-cpp` (`ggml-small-q5_1.bin`). Todas as dependências Python/Nix (`numpy`, `onnxruntime`, `phonemizer`, `pyopenjtalk`, `espeak-ng`, `whisper-cpp`, `ffmpeg`) são declaradas no NixOS e imunes ao GC; apenas os modelos e o `token` ficam em `~/.local/share/airi-voice/`.
+- **MCP local (`airi-mcp-server`, `pkgs/airi/mcp-server.py`)**: expõe data/hora, status do sistema, mídia, volume, clipboard, notificações e OCR de tela (`grim` + `tesseract` `por+eng`), referenciado em `~/.config/ai.moeru.airi/mcp.json` como `/run/current-system/sw/bin/airi-mcp-server`.
+
+- **Visão local (`airi-vision.service`)**: `Qwen3-VL-4B-Instruct` (`Q4_K_M` + `mmproj` em `~/.local/share/airi-vision/`) via `llama-cpp-vulkan` travado na RX 5500 XT (`1002:7340!`), escutando sob demanda em `127.0.0.1:17865` com descarregamento automático após 5 min ocioso (0 MB VRAM em repouso). Exposto pra Iru via MCP `see_screen` e `desktop_windows` em modo `direct`.

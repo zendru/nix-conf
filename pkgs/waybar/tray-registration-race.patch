@@ -1,0 +1,66 @@
+--- a/src/modules/sni/host.cpp
++++ b/src/modules/sni/host.cpp
+@@ -186,6 +186,10 @@
+   }
+   host->retry_count_ = 0;
+   host->watcher_ = watcher;
++  // Subscribe before registering: apps may publish their items as soon as a
++  // host appears, before the RegisterStatusNotifierHost reply is dispatched.
++  g_signal_connect(host->watcher_, "item-registered", G_CALLBACK(&Host::itemRegistered), data);
++  g_signal_connect(host->watcher_, "item-unregistered", G_CALLBACK(&Host::itemUnregistered), data);
+   sn_watcher_call_register_host(host->watcher_, host->object_path_.c_str(), host->cancellable_,
+                                 &Host::registerHost, data);
+ }
+@@ -207,9 +211,39 @@
+     spdlog::error("Host: {}", error->message);
+     return;
+   }
+-  g_signal_connect(host->watcher_, "item-registered", G_CALLBACK(&Host::itemRegistered), data);
+-  g_signal_connect(host->watcher_, "item-unregistered", G_CALLBACK(&Host::itemUnregistered), data);
+-  auto* items = sn_watcher_dup_registered_items(host->watcher_);
++  // The proxy's cached snapshot predates host registration. KDE's watcher
++  // does not necessarily emit PropertiesChanged for this list, so fetch a
++  // fresh snapshot while the live item signals are already connected.
++  g_dbus_proxy_call(G_DBUS_PROXY(host->watcher_),
++                    "org.freedesktop.DBus.Properties.Get",
++                    g_variant_new("(ss)", "org.kde.StatusNotifierWatcher",
++                                  "RegisteredStatusNotifierItems"),
++                    G_DBUS_CALL_FLAGS_NONE, -1, host->cancellable_,
++                    &Host::registeredItemsReady, data);
++}
++
++void Host::registeredItemsReady(GObject* src, GAsyncResult* res, gpointer data) {
++  GError* error = nullptr;
++  GVariant* result = g_dbus_proxy_call_finish(G_DBUS_PROXY(src), res, &error);
++  waybar::util::ScopeGuard cleanup([&]() {
++    g_clear_error(&error);
++    if (result != nullptr) g_variant_unref(result);
++  });
++  // Cancellation may mean the host was destroyed; do not dereference data.
++  if (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) != 0) return;
++  if (error != nullptr) {
++    spdlog::error("Host: {}", error->message);
++    return;
++  }
++  auto* host = static_cast<SNI::Host*>(data);
++  GVariant* value = nullptr;
++  g_variant_get(result, "(v)", &value);
++  waybar::util::ScopeGuard value_cleanup([&]() { g_variant_unref(value); });
++  if (!g_variant_is_of_type(value, G_VARIANT_TYPE_STRING_ARRAY)) {
++    spdlog::warn("Host: invalid RegisteredStatusNotifierItems type");
++    return;
++  }
++  auto* items = g_variant_dup_strv(value, nullptr);
+   if (items != nullptr) {
+     spdlog::info("Host: Found {} pre-registered SNI items", g_strv_length(items));
+     for (uint32_t i = 0; items[i] != nullptr; i += 1) {
+--- a/include/modules/sni/host.hpp
++++ b/include/modules/sni/host.hpp
+@@ -32,6 +32,7 @@
+   void nameVanished(const Glib::RefPtr<Gio::DBus::Connection>&, const Glib::ustring&);
+   static void proxyReady(GObject*, GAsyncResult*, gpointer);
+   static void registerHost(GObject*, GAsyncResult*, gpointer);
++  static void registeredItemsReady(GObject*, GAsyncResult*, gpointer);
+   static void itemRegistered(SnWatcher*, const gchar*, gpointer);
+   static void itemUnregistered(SnWatcher*, const gchar*, gpointer);
+   void itemReady(Item&);

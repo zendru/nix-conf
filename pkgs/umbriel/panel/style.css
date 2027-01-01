@@ -39,5 +39,31 @@ button:disabled { opacity: .5; }
 button.close { padding: 5px 9px; }
 button.device { border-radius: 13px; padding: 8px 11px; }
 button.tab { border-radius: 14px; padding: 8px 4px; }
+button.icon-btn {
+  border-radius: 12px;
+  padding: 4px 9px;
+  min-width: 30px;
+  min-height: 26px;
+}
+scale { padding: 6px 0; }
+scale trough {
+  background: alpha(@fg, .14);
+  border-radius: 999px;
+  min-height: 6px;
+}
+scale highlight {
+  background: @accent;
+  border-radius: 999px;
+  min-height: 6px;
+}
+scale slider {
+  background: @fg;
+  border: 2px solid @accent;
+  border-radius: 999px;
+  min-width: 15px;
+  min-height: 15px;
+  margin: -5px 0;
+}
+scale slider:hover { background: @accent; }
 separator { background: alpha(@fg, .12); min-height: 1px; }
 scrollbar slider { background: alpha(@accent, .55); min-width: 4px; }

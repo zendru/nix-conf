@@ -12,6 +12,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import GtkLayerShell as Layer, Gdk, GLib, Gtk, Pango
 from metrics import Graphics, System, Rates
+from audio import Audio
 
 
 def style(widget, name):
@@ -349,7 +350,8 @@ def theme():
 
 
 def main():
-    network = sys.argv[1:2] == ["network"]
+    mode = sys.argv[1] if len(sys.argv) > 1 else "system"
+    right_side = mode in ("network", "audio")
     theme()
     window = Gtk.Window()
     window.set_visual(window.get_screen().get_rgba_visual())
@@ -366,9 +368,9 @@ def main():
     panel.set_name("panel")
     panel.set_size_request(448, -1)
     panel.set_valign(Gtk.Align.START)
-    panel.set_halign(Gtk.Align.END if network else Gtk.Align.START)
+    panel.set_halign(Gtk.Align.END if right_side else Gtk.Align.START)
     panel.set_margin_top(49)
-    panel.set_margin_start(110 if not network else 12)
+    panel.set_margin_start(12 if right_side else 110)
     panel.set_margin_end(14)
     outside.add(panel)
     def dismiss(_, event):
@@ -379,13 +381,20 @@ def main():
     outside.connect("button-press-event", dismiss)
     window.connect("key-press-event", lambda _, e: Gtk.main_quit() if e.keyval == Gdk.KEY_Escape else False)
     window.connect("destroy", Gtk.main_quit)
+    titles = {
+        "network": ("Redes", "●  Principal"),
+        "audio": ("Áudio", "●  PipeWire"),
+    }
+    title_txt, badge_txt = titles.get(mode, ("Sistema", "●  Ao vivo"))
     header = box()
-    header.pack_start(label("Redes" if network else "Sistema", "title"), True, True, 0)
-    header.add(label("●  Principal" if network else "●  Ao vivo", "accent"))
+    header.pack_start(label(title_txt, "title"), True, True, 0)
+    header.add(label(badge_txt, "accent"))
     header.add(button("×", Gtk.main_quit, "close"))
     panel.add(header)
-    if network:
+    if mode == "network":
         Network(panel)
+    elif mode == "audio":
+        Audio(panel, launch)
     else:
         Monitor(panel, sys.argv[2] if sys.argv[2:3] and sys.argv[2] in ("GPU", "RAM", "Discos") else "CPU")
     window.show_all()

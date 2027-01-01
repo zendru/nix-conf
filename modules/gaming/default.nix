@@ -108,64 +108,102 @@ let
     runtimeInputs = with pkgs; [
       coreutils
       gpu-screen-recorder
+      jq
       libnotify
+      umbriel
     ];
     text = ''
-      dir="$HOME/Vídeos/Gravações"
-      mkdir -p "$dir"
-      runtime="''${XDG_RUNTIME_DIR:-/tmp}"
-      pidfile="$runtime/gsr-recording.pid"
-      socket="$runtime/gsr-recording.sock"
-      log="$runtime/gsr-recording.log"
+            dir="$HOME/Vídeos/Gravações"
+            mkdir -p "$dir"
+            runtime="''${XDG_RUNTIME_DIR:-/tmp}"
+            pidfile="$runtime/gsr-recording.pid"
+            socket="$runtime/gsr-recording.sock"
+            log="$runtime/gsr-recording.log"
 
-      if [[ -f "$pidfile" ]] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
-        notify-send --app-name="Gravação" --icon=media-record \
-          "Já está gravando" "Use o atalho de parar para salvar."
-        exit 0
-      fi
-      # Um encerramento inesperado deixa pid/socket antigos no runtime.
-      rm -f "$pidfile" "$socket"
+            if [[ -f "$pidfile" ]] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
+              notify-send --app-name="Gravação" --icon=media-record \
+                "Já está gravando" "Use o atalho de parar para salvar."
+              exit 0
+            fi
+            # Um encerramento inesperado deixa pid/socket antigos no runtime.
+            rm -f "$pidfile" "$socket"
 
-      file="$dir/$(date +%Y-%m-%d_%H-%M-%S).mp4"
-      # AAC + CFR 60 fps em MP4: o áudio Opus e o VFR a 75 fps do padrão do
-      # gpu-screen-recorder não são aceitos pelo transcodificador do WhatsApp
-      # Web ("formato incompatível"). H.264/AAC CFR 60 é compatível.
-      # O socket IPC permite parar e esperar o arquivo terminar de ser salvo.
-      nohup gpu-screen-recorder \
-        -w screen \
-        -f 60 \
-        -fm cfr \
-        -a default_output \
-        -ac aac \
-        -k h264 \
-        -bm cbr -q 20000 \
-        -ipc "$socket" \
-        -o "$file" >"$log" 2>&1 &
-      pid=$!
-      echo "$pid" >"$pidfile"
+            # Prioriza sempre o monitor conectado na RX 7600 (75 Hz) mesmo se
+            # HDMI-A-1/HDMI-A-2 inverterem entre boots; fallback para o de maior Hz.
+            target="''${GSR_TARGET:-}"
+            if [[ -z "$target" && -e /dev/dri/rx7600 ]]; then
+              rx7600_card="$(basename "$(readlink -f /dev/dri/rx7600)")"
+              rx7600_outputs=()
+              for conn in /sys/class/drm/"$rx7600_card"-*; do
+                [[ -r "$conn/status" ]] || continue
+                if [[ "$(cat "$conn/status")" == "connected" ]]; then
+                  name="''${conn##*/"$rx7600_card"-}"
+                  rx7600_outputs+=("$name")
+                fi
+              done
+              if [[ ''${#rx7600_outputs[@]} -eq 1 ]]; then
+                target="''${rx7600_outputs[0]}"
+              elif [[ ''${#rx7600_outputs[@]} -gt 1 ]]; then
+                target="$(umbriel outputs --json 2>/dev/null | jq -r --argjson allowed "$(printf '%s
+      ' "''${rx7600_outputs[@]}" | jq -R . | jq -s .)" '
+                  [.[] | select(.enabled and (.name as $n | $allowed | index($n)))]
+                  | sort_by(-([.modes[]? | select(.current) | .refresh_mhz][0] // 0))
+                  | .[0].name // empty
+                ' || true)"
+                target="''${target:-''${rx7600_outputs[0]}}"
+              fi
+            fi
+            if [[ -z "$target" ]]; then
+              target="$(umbriel outputs --json 2>/dev/null | jq -r '
+                [.[] | select(.enabled)]
+                | sort_by(-([.modes[]? | select(.current) | .refresh_mhz][0] // 0))
+                | .[0].name // empty
+              ' || true)"
+            fi
+            target="''${target:-screen}"
 
-      # Confere se o processo e o servidor KMS realmente subiram.
-      for _ in $(seq 1 30); do
-        kill -0 "$pid" 2>/dev/null || break
-        [[ -S "$socket" ]] && break
-        sleep 0.1
-      done
-      if ! kill -0 "$pid" 2>/dev/null; then
-        notify-send --app-name="Gravação" --icon=dialog-error \
-          "Falha ao gravar" "Veja o log: $log"
-        rm -f "$pidfile" "$socket"
-        exit 1
-      fi
-      if [[ ! -S "$socket" ]]; then
-        kill -INT "$pid" 2>/dev/null || true
-        notify-send --app-name="Gravação" --icon=dialog-error \
-          "Falha ao iniciar a gravação" "O gravador não respondeu a tempo. Veja: $log"
-        rm -f "$pidfile" "$socket"
-        exit 1
-      fi
+            file="$dir/$(date +%Y-%m-%d_%H-%M-%S).mp4"
+            # AAC + CFR 60 fps em MP4: o áudio Opus e o VFR a 75 fps do padrão do
+            # gpu-screen-recorder não são aceitos pelo transcodificador do WhatsApp
+            # Web ("formato incompatível"). H.264/AAC CFR 60 é compatível.
+            # Mantém captura e encode na RX 7600 (sem disputar com a RX 5500 XT).
+            # O socket IPC permite parar e esperar o arquivo terminar de ser salvo.
+            DRI_PRIME="pci-0000_0a_00_0" MESA_VK_DEVICE_SELECT="1002:7480!" \
+            nohup gpu-screen-recorder \
+              -w "$target" \
+              -f 60 \
+              -fm cfr \
+              -a default_output \
+              -ac aac \
+              -k h264 \
+              -bm cbr -q 20000 \
+              -ipc "$socket" \
+              -o "$file" >"$log" 2>&1 &
+            pid=$!
+            echo "$pid" >"$pidfile"
 
-      notify-send --app-name="Gravação" --icon=media-record --expire-time=3000 \
-        "Gravação iniciada" "$(basename "$file")"
+            # Confere se o processo e o servidor KMS realmente subiram.
+            for _ in $(seq 1 30); do
+              kill -0 "$pid" 2>/dev/null || break
+              [[ -S "$socket" ]] && break
+              sleep 0.1
+            done
+            if ! kill -0 "$pid" 2>/dev/null; then
+              notify-send --app-name="Gravação" --icon=dialog-error \
+                "Falha ao gravar" "Veja o log: $log"
+              rm -f "$pidfile" "$socket"
+              exit 1
+            fi
+            if [[ ! -S "$socket" ]]; then
+              kill -INT "$pid" 2>/dev/null || true
+              notify-send --app-name="Gravação" --icon=dialog-error \
+                "Falha ao iniciar a gravação" "O gravador não respondeu a tempo. Veja: $log"
+              rm -f "$pidfile" "$socket"
+              exit 1
+            fi
+
+            notify-send --app-name="Gravação" --icon=media-record --expire-time=3000 \
+              "Gravação iniciada ($target)" "$(basename "$file")"
     '';
   };
 
@@ -343,6 +381,25 @@ in
     package = pkgs.ananicy-cpp;
     rulesProvider = pkgs.ananicy-rules-cachyos;
     settings.cgroup_realtime_workaround = false;
+    extraRules = [
+      # Minecraft Java não deve cair em prioridade baixa (NI 16) quando há TTS/bot rodando.
+      {
+        name = "java";
+        cmdlines = [ "minecraft" ];
+        type = "Game";
+      }
+      # Mantém o Kokoro TTS em baixa prioridade para não competir com jogos.
+      {
+        name = "python3.14";
+        cmdlines = [ "voice-server.py" ];
+        nice = 10;
+      }
+      {
+        name = "python3";
+        cmdlines = [ "voice-server.py" ];
+        nice = 10;
+      }
+    ];
   };
 
   services.lact.enable = true;

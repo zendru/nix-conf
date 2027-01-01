@@ -148,7 +148,8 @@ window.popup {
 #custom-launcher,
 #custom-terminal,
 #custom-files,
-#custom-system {
+#custom-system,
+#custom-airi {
   min-width: 26px;
   min-height: 24px;
   padding: 0 4px;
@@ -163,14 +164,16 @@ window.popup {
 #custom-launcher label,
 #custom-terminal label,
 #custom-files label,
-#custom-system label {
+#custom-system label,
+#custom-airi label {
   padding: 0;
   margin: 0;
 }
 
 #custom-launcher:hover,
 #custom-terminal:hover,
-#custom-system:hover {
+#custom-system:hover,
+#custom-airi:hover {
   background: @ACCENT_SOFT@;
   color: @ACCENT@;
 }

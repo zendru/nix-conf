@@ -59,3 +59,21 @@
 - /.local/share/Steam/steamapps/downloading/**
 - /.local/share/Steam/steamapps/shadercache/**
 - /.local/share/Steam/steamapps/temp/**
+
+# AIRI: mantém banco SQLite da AIRI (~/.local/share/airi/memory.db), cards, modelos 3D,
+# histórico, mcp.json, voz e visão; ignora apenas caches WebGPU, logs/traces voláteis,
+# arquivos temporários WAL/SHM (o banco faz checkpoint a cada escrita) e sockets de instância.
+- /.config/ai.moeru.airi/DawnGraphiteCache/**
+- /.config/ai.moeru.airi/DawnWebGPUCache/**
+- /.config/ai.moeru.airi/logs/**
+- /.config/ai.moeru.airi/io-traces/**
+- /.config/ai.moeru.airi/Singleton*
+- /.local/share/airi/*.db-wal
+- /.local/share/airi/*.db-shm
+
+# LM Studio (bionic): settings.json vai no backup; models/ compartilha hardlink
+# com ~/.local/share/airi-vision (evita subir 2,8 GB duplicados no Drive).
+- /.lmstudio/models/**
+
+# AIRI Minecraft: mantém package.json; ignora node_modules (reinstalável via npm)
+- /.local/share/airi-minecraft/node_modules/**

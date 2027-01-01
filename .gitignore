@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.pyo
+result
+result-*
+.direnv/
+docs/HANDOFF-*.md

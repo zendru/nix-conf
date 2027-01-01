@@ -12,6 +12,70 @@ let
   homeDirectory = "/home/${userName}";
   repoDirectory = "${homeDirectory}/nix-conf";
 
+  realtekHeadphoneFirmware = pkgs.writeTextDir "lib/firmware/wildos-realtek-alc887-headphone.fw" ''
+    [codec]
+    0x10ec0887 0x10438760 0
+    [hint]
+    indep_hp = yes
+  '';
+
+  realtekHeadphoneMixer = pkgs.writeShellScript "wildos-realtek-headphone-mixer" ''
+    set -eu
+    amixer=${pkgs.alsa-utils}/bin/amixer
+    "$amixer" -c "$1" sset 'Independent HP' Enabled >/dev/null
+    "$amixer" -c "$1" sset 'Auto-Mute Mode' Disabled >/dev/null
+    "$amixer" -c "$1" sset Master 95% unmute >/dev/null
+    "$amixer" -c "$1" sset Front 90% unmute >/dev/null
+    "$amixer" -c "$1" sset Headphone 90% unmute >/dev/null
+  '';
+
+  realtekAudioStart = pkgs.writeShellApplication {
+    name = "wildos-realtek-audio-start";
+    runtimeInputs = with pkgs; [
+      alsa-utils
+      coreutils
+      gnugrep
+      pulseaudio
+    ];
+    text = ''
+      card=alsa_card.pci-0000_0c_00.4
+      rear=alsa_output.pci-0000_0c_00.4.pro-output-0
+      front=alsa_output.pci-0000_0c_00.4.pro-output-2
+      ready=false
+      for ((i = 0; i < 60; i++)); do
+        if pactl list cards short | grep -Fq "$card"; then
+          ready=true
+          break
+        fi
+        sleep 0.5
+      done
+      "$ready" || { echo "Realtek não apareceu no PipeWire" >&2; exit 1; }
+      pactl set-card-profile "$card" pro-audio
+      ready=false
+      for ((i = 0; i < 60; i++)); do
+        sinks="$(pactl list sinks short)"
+        if grep -Fq "$rear" <<< "$sinks" && grep -Fq "$front" <<< "$sinks"; then
+          ready=true
+          break
+        fi
+        sleep 0.5
+      done
+      "$ready" || { echo "As duas saídas P2 não apareceram" >&2; exit 1; }
+
+      # O ACP pode alterar o mixer depois da regra udev, ao sondar perfis.
+      # Corrige só após os nós estarem prontos, preservando os volumes salvos.
+      cards=(/sys/bus/pci/devices/0000:0c:00.4/sound/card[0-9]*)
+      alsa_card="''${cards[0]##*/card}"
+      amixer -c "$alsa_card" sset 'Independent HP' Enabled
+      amixer -c "$alsa_card" sset 'Auto-Mute Mode' Disabled
+      amixer -c "$alsa_card" sset Master unmute
+      amixer -c "$alsa_card" sset Front unmute
+      amixer -c "$alsa_card" sset Headphone unmute
+      pactl set-sink-mute "$rear" 0
+      pactl set-default-sink "$rear"
+    '';
+  };
+
   antigravityWebOpen = pkgs.writeShellApplication {
     name = "antigravity-web-open";
     runtimeInputs = with pkgs; [
@@ -76,8 +140,13 @@ in
     ../../modules/apps/nix-package-browser.nix
     ../../modules/apps/google-drive.nix
     ../../modules/apps/ia-local.nix
+    ../../modules/apps/airi.nix
     inputs.nix-cachyos-eac.nixosModules.default
   ];
+
+  # Terminal preferido para aplicativos e launchers compatíveis.
+  environment.sessionVariables.TERMINAL = "kitty";
+  environment.etc."xdg/xdg-terminals.list".text = "kitty.desktop\n";
 
   nixpkgs = {
     overlays = [
@@ -158,7 +227,10 @@ in
       # ele flutuar abaixo dela. Compila apenas a Waybar (pacote pequeno).
       (final: prev: {
         waybar = prev.waybar.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../../pkgs/waybar/tray-menu-below-bar.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../../pkgs/waybar/tray-menu-below-bar.patch
+            ../../pkgs/waybar/tray-registration-race.patch
+          ];
         });
       })
       # O JamesDSP acompanha a paleta própria do Umbriel via
@@ -299,6 +371,15 @@ in
   };
 
   # Áudio
+  hardware.firmware = [ realtekHeadphoneFirmware ];
+  # A lista tem uma entrada para cada um dos três controladores HDA; o
+  # firmware só aplica o hint ao codec Realtek e subsystem ID acima.
+  boot.extraModprobeConfig = ''
+    options snd-hda-intel patch=wildos-realtek-alc887-headphone.fw,wildos-realtek-alc887-headphone.fw,wildos-realtek-alc887-headphone.fw
+  '';
+  services.udev.extraRules = ''
+    ACTION=="add", SUBSYSTEM=="sound", KERNEL=="controlC*", KERNELS=="0000:0c:00.4", RUN+="${realtekHeadphoneMixer} %n"
+  '';
   security.rtkit.enable = true;
   services.pipewire = {
     enable = true;
@@ -306,6 +387,51 @@ in
     alsa = {
       enable = true;
       support32Bit = true;
+    };
+    wireplumber.extraConfig."54-realtek-independent" = {
+      "monitor.alsa.rules" = [
+        {
+          matches = [ { "device.name" = "alsa_card.pci-0000_0c_00.4"; } ];
+          actions.update-props."device.profile" = "pro-audio";
+        }
+        {
+          matches = [ { "node.name" = "alsa_output.pci-0000_0c_00.4.pro-output-0"; } ];
+          actions.update-props = {
+            "node.description" = "Caixinha (P2 traseiro)";
+            "node.nick" = "Caixinha (P2 traseiro)";
+            "priority.session" = 1200;
+          };
+        }
+        {
+          matches = [ { "node.name" = "alsa_output.pci-0000_0c_00.4.pro-output-2"; } ];
+          actions.update-props = {
+            "node.description" = "Fone (P2 frontal)";
+            "node.nick" = "Fone (P2 frontal)";
+            "priority.session" = 1100;
+          };
+        }
+      ];
+    };
+  };
+  systemd.user.services.wildos-realtek-audio = {
+    description = "Restore independent Realtek P2 outputs after profile initialization";
+    wantedBy = [ "graphical-session.target" ];
+    partOf = [ "graphical-session.target" ];
+    wants = [
+      "wireplumber.service"
+      "pipewire-pulse.service"
+    ];
+    after = [
+      "graphical-session.target"
+      "wireplumber.service"
+      "pipewire-pulse.service"
+    ];
+    unitConfig.ConditionPathExists = "/sys/bus/pci/devices/0000:0c:00.4";
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      TimeoutStartSec = 90;
+      ExecStart = "${realtekAudioStart}/bin/wildos-realtek-audio-start";
     };
   };
 
@@ -497,6 +623,40 @@ in
     spiceUSBRedirection.enable = true;
     # Docker também é usado pelo WinBoat (pacote em systemPackages).
     docker.enable = true;
+  };
+
+  # Garante em todo boot que o Waydroid use sempre o render node real da RX 7600
+  # (/dev/dri/rx7600-render), mesmo se renderD128/renderD129 inverterem.
+  systemd.services.waydroid-gpu = {
+    description = "Fixa a GPU do Waydroid na RX 7600";
+    before = [ "waydroid-container.service" ];
+    wantedBy = [ "waydroid-container.service" ];
+    after = [ "systemd-udevd.service" ];
+    serviceConfig.Type = "oneshot";
+    path = [
+      pkgs.coreutils
+      pkgs.gnused
+    ];
+    script = ''
+      for _ in $(seq 1 20); do
+        [ -e /dev/dri/rx7600-render ] && break
+        sleep 0.25
+      done
+      [ -e /dev/dri/rx7600-render ] || exit 0
+
+      dev="$(readlink -f /dev/dri/rx7600-render)"
+      rel="''${dev#/}"
+
+      for prop in /var/lib/waydroid/waydroid_base.prop /var/lib/waydroid/waydroid.prop; do
+        [ -f "$prop" ] || continue
+        sed -i "s|^gralloc\.gbm\.device=.*|gralloc.gbm.device=$dev|" "$prop"
+      done
+
+      nodes="/var/lib/waydroid/lxc/waydroid/config_nodes"
+      if [ -f "$nodes" ]; then
+        sed -i "s|^lxc\.mount\.entry = /dev/dri/renderD[0-9]* dev/dri/renderD[0-9]* |lxc.mount.entry = $dev $rel |" "$nodes"
+      fi
+    '';
   };
 
   # Interface gráfica para o libvirt/QEMU
